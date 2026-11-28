@@ -184,3 +184,24 @@ it. The arrow-side weld symbol (`arrow_side=True`) sits on the solid line; the o
 (`arrow_side=False`) hangs below the dashed line, so neither line crosses the text. The tail fork
 is at the far end of the reference line, and the field-weld flag is drawn filled at the elbow.
 Weld symbols do not move away from geometry by themselves; choose `elbow_offset` accordingly.
+
+---
+
+## 🛠️ Sheet Metal Bend Lines, Schedules & Punch Markers
+
+`BendLineAnnotation` draws `UP` bends (`line-bend-up`, ISO 128-2 dash-dot-dot) and `DOWN` bends
+(`line-bend-down`, dashed) with ISO 3098 bottom/right-readable inline callouts (automatically
+falling back to a collision-free leader on short bend lines). `PunchMarker` adds oriented
+crosshairs and tooling tags (`ROUND`, `OBROUND`, `SQUARE`, `RECTANGLE`, `D_HOLE`, `LOUVER`,
+`EMBOSS`, `KNOCKOUT`).
+
+```python
+from build123d_techdraw import BendTable, PunchTable, unfold_sheet_metal
+
+fp = unfold_sheet_metal(bracket_part, k_factor="din6935")
+flat_view = sheet.add_flat_pattern(fp, center=(135.0, 140.0), scale=0.5)
+flat_view.auto_dimension_flat_pattern()
+
+BendTable(fp, position=(303.0, 210.0), sheet=sheet)
+PunchTable(fp, position=(318.0, 160.0), grouped=True, sheet=sheet)
+```

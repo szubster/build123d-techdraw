@@ -24,6 +24,7 @@ from build123d_techdraw.core.view import (
     project_aligned_section_to_view,
     project_auxiliary_view,
     project_detail_to_view,
+    project_flat_pattern_to_view,
     project_half_section_to_view,
     project_offset_section_to_view,
     project_section_to_view,
@@ -35,6 +36,10 @@ from build123d_techdraw.layout.multiview import (
     MultiviewLayout,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
+)
+from build123d_techdraw.layout.sheet_metal import (
+    SheetMetalLayout,
+    add_sheet_metal_views,
 )
 from build123d_techdraw.layout.turned import TurnedLayout, add_turned_part_views
 
@@ -1189,3 +1194,171 @@ class AssemblyBOM(SheetDirective):
             )
             self.bom_items = items
             self.balloons = balloons
+
+
+class FlatPatternView(View):
+    """Unfolded 2D sheet metal flat pattern view; supports Builder and Algebraic modes."""
+
+    def __new__(
+        cls,
+        shape: Any,
+        center: tuple[float, float] = (150.0, 150.0),
+        scale: float | str = 1.0,
+        *,
+        k_factor: float | str = "din6935",
+        thickness: float | None = None,
+        base_face: bd.Face | None = None,
+        recognize_punches: bool = True,
+        align_longest_horizontal: bool = True,
+        annotate_bends: bool = True,
+        annotate_punches: bool = True,
+        show_bend_extents: bool = False,
+        label_mode: Literal["auto", "inline", "leader"] = "auto",
+        view_label: str = "FLAT PATTERN",
+        view_label_y: float | None = None,
+        sheet: DrawingSheet | None = None,
+        align_to: AlignSpec | None = None,
+        enforce_iso_scale: bool = True,
+    ) -> FlatPatternView:
+        is_auto = isinstance(scale, str) and scale.lower() == "auto"
+        init_scale = (
+            1.0
+            if is_auto
+            else (find_closest_iso_scale(float(scale)) if enforce_iso_scale else float(scale))
+        )
+        view = project_flat_pattern_to_view(
+            shape=shape,
+            center_x=center[0],
+            center_y=center[1],
+            scale=init_scale,
+            k_factor=k_factor,
+            thickness=thickness,
+            base_face=base_face,
+            recognize_punches=recognize_punches,
+            align_longest_horizontal=align_longest_horizontal,
+            view_label=view_label,
+            view_label_y=view_label_y,
+        )
+        if is_auto:
+            target_for_scale = sheet or CURRENT_SHEET.get()
+            if target_for_scale is not None:
+                avail_w = (
+                    target_for_scale.width_mm
+                    - target_for_scale.left_margin
+                    - target_for_scale.right_margin
+                )
+                avail_h = (
+                    target_for_scale.height_mm
+                    - target_for_scale.top_margin
+                    - target_for_scale.bottom_margin
+                    - 36.0
+                )
+            else:
+                avail_w, avail_h = 397.0, 245.0
+            fp = view.flat_pattern
+            bw = fp.blank_width if fp is not None else view.width
+            bh = fp.blank_height if fp is not None else view.height
+            auto_sc = calculate_auto_scale(
+                (max(bw, 1.0), max(bh, 1.0)),
+                (avail_w, avail_h),
+                enforce_iso_scale=enforce_iso_scale,
+            )
+            view.scale_to(auto_sc)
+
+        view.__class__ = cls
+        view.enforce_iso_scale = enforce_iso_scale
+        if align_to is not None:
+            _apply_align_to(view, align_to)
+
+        target_sheet = sheet or CURRENT_SHEET.get()
+        if target_sheet is not None and view not in target_sheet.views:
+            target_sheet.add_view(view)
+
+        if annotate_punches:
+            view.add_punch_markers()
+        if annotate_bends:
+            view.add_bend_annotations(show_bend_extents=show_bend_extents, label_mode=label_mode)
+
+        return view  # type: ignore[return-value]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+
+class FlatPatternLayout(SheetMetalLayout):
+    """Turnkey sheet metal layout (flat pattern, 3D iso, bend & punch schedules); Builder & Algebraic."""
+
+    def __new__(
+        cls,
+        shape: Any,
+        sheet: DrawingSheet | None = None,
+        *,
+        k_factor: float | str = "din6935",
+        thickness: float | None = None,
+        base_face: bd.Face | None = None,
+        scale: float | str = "auto",
+        enforce_iso_scale: bool = True,
+        include_formed_iso: bool = True,
+        include_bend_annotations: bool = True,
+        include_bend_extents: bool = False,
+        include_bend_table: bool = True,
+        include_punch_markers: bool = True,
+        include_punch_table: bool = True,
+        punch_table_grouped: bool = True,
+        auto_dimensions: bool = True,
+        label_mode: Literal["auto", "inline", "leader"] = "auto",
+        flat_view_label: str = "FLAT PATTERN",
+        iso_view_label: str = "FORMED ISOMETRIC",
+        tolerance: str | None = None,
+    ) -> FlatPatternLayout:
+        target_sheet = sheet or CURRENT_SHEET.get()
+        created_detached = False
+        if target_sheet is None:
+            target_sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+            created_detached = True
+
+        sm = add_sheet_metal_views(
+            sheet=target_sheet,
+            shape=shape,
+            k_factor=k_factor,
+            thickness=thickness,
+            base_face=base_face,
+            scale=scale,
+            enforce_iso_scale=enforce_iso_scale,
+            include_formed_iso=include_formed_iso,
+            include_bend_annotations=include_bend_annotations,
+            include_bend_extents=include_bend_extents,
+            include_bend_table=include_bend_table,
+            include_punch_markers=include_punch_markers,
+            include_punch_table=include_punch_table,
+            punch_table_grouped=punch_table_grouped,
+            auto_dimensions=auto_dimensions,
+            label_mode=label_mode,
+            flat_view_label=flat_view_label,
+            iso_view_label=iso_view_label,
+            tolerance=tolerance,
+        )
+        sm.__class__ = cls
+        if created_detached:
+            for v in sm.views.values():
+                v.sheet = None
+            if sm.bend_table is not None:
+                sm.bend_table.sheet = None
+            if sm.punch_table is not None:
+                sm.punch_table.sheet = None
+            sm.sheet = None  # type: ignore[assignment]
+        return sm  # type: ignore[return-value]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def __enter__(self) -> FlatPatternLayout:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: types.TracebackType | None,
+    ) -> None:
+        pass

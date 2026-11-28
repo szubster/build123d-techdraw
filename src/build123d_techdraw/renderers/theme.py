@@ -39,6 +39,9 @@ class ThemeColors:
     balloon_text: str
     table_header_bg: str
     table_row_alt: str
+    line_bend_up: str
+    line_bend_down: str
+    line_bend_tangent: str
 
 
 THEME_COLORS: dict[Theme, ThemeColors] = {
@@ -64,6 +67,9 @@ THEME_COLORS: dict[Theme, ThemeColors] = {
         balloon_text="#FFFFFF",
         table_header_bg="#1E293B",
         table_row_alt="#1E293B99",
+        line_bend_up="#34D399",
+        line_bend_down="#F59E0B",
+        line_bend_tangent="#64748B",
     ),
     Theme.ISO_WHITE: ThemeColors(
         bg="#FFFFFF",
@@ -87,6 +93,9 @@ THEME_COLORS: dict[Theme, ThemeColors] = {
         balloon_text="#0F172A",
         table_header_bg="#E2E8F0",
         table_row_alt="#F1F5F9",
+        line_bend_up="#047857",
+        line_bend_down="#C2410C",
+        line_bend_tangent="#94A3B8",
     ),
 }
 
@@ -95,6 +104,7 @@ def generate_theme_css(
     default_theme: Theme = Theme.DARK_BLUEPRINT,
     *,
     include_shaded: bool = False,
+    include_sheet_metal: bool = False,
 ) -> str:
     """Generate dynamic CSS stylesheets supporting both Dark Blueprint and Clean White ISO themes."""
     c_dark = THEME_COLORS[Theme.DARK_BLUEPRINT]
@@ -109,7 +119,8 @@ def generate_theme_css(
         "theme-iso-white" if default_theme == Theme.DARK_BLUEPRINT else "theme-dark-blueprint"
     )
 
-    return f"""
+    return (
+        f"""
     :root, .{primary_class} {{
         --bg-color: {primary.bg};
         --grid-color: {primary.grid};
@@ -206,11 +217,45 @@ def generate_theme_css(
     .theme-iso-white .dim-line {{ stroke: #000000; stroke-width: 0.25px; }}
     .theme-iso-white .dim-arrow {{ fill: #000000; }}
     .theme-iso-white .dim-text {{ fill: #000000; }}
-    """ + (
-        """
+    """
+        + (
+            """
     .theme-dark-blueprint .shaded-layer-white { display: none; }
     .theme-iso-white .shaded-layer-dark { display: none; }
     """
-        if include_shaded
-        else ""
+            if include_shaded
+            else ""
+        )
+        + (
+            f"""
+    :root, .{primary_class} {{
+        --line-bend-up: {primary.line_bend_up};
+        --line-bend-down: {primary.line_bend_down};
+        --line-bend-tangent: {primary.line_bend_tangent};
+    }}
+    .{alt_class} {{
+        --line-bend-up: {alt.line_bend_up};
+        --line-bend-down: {alt.line_bend_down};
+        --line-bend-tangent: {alt.line_bend_tangent};
+    }}
+    .line-bend-up {{ stroke: var(--line-bend-up); stroke-dasharray: 6.0, 1.2, 1.2, 1.2, 1.2, 1.2; fill: none; }}
+    .line-bend-down {{ stroke: var(--line-bend-down); stroke-dasharray: 3.0, 1.5; fill: none; }}
+    .line-bend-tangent {{ stroke: var(--line-bend-tangent); stroke-dasharray: 1.0, 1.2; fill: none; }}
+    .bend-knockout {{ fill: var(--bg-color); stroke: none; }}
+    .bend-note-text {{ font-family: 'JetBrains Mono', monospace; font-size: 2.5px; font-weight: 600; }}
+    .bend-note-up {{ fill: var(--line-bend-up); }}
+    .bend-note-down {{ fill: var(--line-bend-down); }}
+    .punch-marker {{ stroke: var(--line-center); fill: none; }}
+    .punch-tag-text {{ fill: var(--text-accent); font-family: 'JetBrains Mono', monospace; font-size: 2.2px; font-weight: 600; }}
+    .theme-iso-white .line-bend-up {{ stroke: #047857; stroke-width: 0.25px; }}
+    .theme-iso-white .line-bend-down {{ stroke: #C2410C; stroke-width: 0.25px; }}
+    .theme-iso-white .line-bend-tangent {{ stroke: #94A3B8; stroke-width: 0.18px; }}
+    .theme-iso-white .bend-note-up {{ fill: #047857; }}
+    .theme-iso-white .bend-note-down {{ fill: #C2410C; }}
+    .theme-iso-white .punch-marker {{ stroke: #0F172A; stroke-width: 0.22px; }}
+    .theme-iso-white .punch-tag-text {{ fill: #0284C7; }}
+    """
+            if include_sheet_metal
+            else ""
+        )
     )

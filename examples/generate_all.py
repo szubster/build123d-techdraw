@@ -15,6 +15,7 @@ from precision_flange import generate_precision_flange
 from quickstart_enclosure import generate_quickstart
 from sdf_smart_layout import generate_sdf_smart_layout
 from shaded_technical_views import generate_shaded_technical_views
+from sheet_metal_bracket import generate_sheet_metal_bracket
 from stepped_bracket import generate_stepped_bracket
 from turned_shaft import generate_turned_shaft
 from welded_frame_booklet import generate_welded_frame_booklet
@@ -34,6 +35,7 @@ DETERMINISTIC_SVG_PREFIXES: tuple[str, ...] = (
     "welded_frame_booklet",
     "interactive_3d_blueprint",
     "sdf_smart_layout",
+    "sheet_metal_bracket",
 )
 
 # Examples whose outputs depend on GPU/Vulkan shader rasterization and are verified perceptually
@@ -63,6 +65,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
         ("Welded Frame Booklet", generate_welded_frame_booklet),
         ("Interactive 3D Blueprint", generate_interactive_3d_blueprint),
         ("SDF Smart Layout", generate_sdf_smart_layout),
+        ("Sheet Metal Bracket", generate_sheet_metal_bracket),
     ]
 
     gpu_generators: list[tuple[str, Callable[[Path], None]]] = [

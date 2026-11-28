@@ -45,6 +45,12 @@ from build123d_techdraw.annotations.gdt import (
     GDTCharacteristic,
 )
 from build123d_techdraw.annotations.resolver import ensure_anchor, resolve_point_3d
+from build123d_techdraw.annotations.sheet_metal import (
+    BendLineAnnotation,
+    BendTable,
+    PunchMarker,
+    PunchTable,
+)
 from build123d_techdraw.annotations.surface import (
     MaterialRemoval,
     SurfaceFinishSymbol,
@@ -76,6 +82,8 @@ __all__ = [
     "Annotation",
     "BOMBalloon",
     "BaselineDimensionGroup",
+    "BendLineAnnotation",
+    "BendTable",
     "BoltCircle",
     "Card",
     "CenterMark",
@@ -98,6 +106,8 @@ __all__ = [
     "OrdinateDimension",
     "OrdinateDimensionGroup",
     "OrdinateDimensionSet",
+    "PunchMarker",
+    "PunchTable",
     "RadialDimension",
     "RawSVG",
     "Schedule",

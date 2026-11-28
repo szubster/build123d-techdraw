@@ -21,6 +21,7 @@ from build123d_techdraw.renderers.svg_elements import has_hidden_ancestor
 
 if TYPE_CHECKING:
     from build123d_techdraw.core.sheet import DrawingSheet
+    from build123d_techdraw.recognizers.sheet_metal import FlatPattern
 
 
 def _detect_primary_flat_face(shape: Shape[Any]) -> tuple[Shape[Any], bd.Plane | None]:
@@ -102,6 +103,10 @@ class DXFRenderer:
             ("ANNOTATIONS", 3, "CONTINUOUS"),  # Green
             ("HATCH", 9, "CONTINUOUS"),  # Light Gray
             ("THREADS", 6, "CONTINUOUS"),  # Magenta (ISO 6410-1 cosmetic threads)
+            ("BEND_UP", 3, "DASHED"),  # Green
+            ("BEND_DOWN", 2, "DASHED"),  # Yellow
+            ("BEND_TANGENT", 8, "DASHED"),  # Gray
+            ("PUNCH", 4, "CONTINUOUS"),  # Cyan
         ]
         for name, color, ltype in layers_cfg:
             with contextlib.suppress(Exception):
@@ -116,8 +121,12 @@ class DXFRenderer:
             cls_str = el.values.get("class", "")
             cls_list = cls_str.split() if cls_str else []
 
-            # Skip background fills
-            if "sheet-bg" in cls_list or "blueprint-grid" in cls_list:
+            # Skip background fills and text knockouts
+            if (
+                "sheet-bg" in cls_list
+                or "blueprint-grid" in cls_list
+                or "bend-knockout" in cls_list
+            ):
                 continue
 
             # Layer mapping
@@ -145,6 +154,14 @@ class DXFRenderer:
                 target_layer = "TITLE_BLOCK"
             elif any(c in cls_list for c in ["line-center"]):
                 target_layer = "CENTER"
+            elif any(c in cls_list for c in ["line-bend-up"]):
+                target_layer = "BEND_UP"
+            elif any(c in cls_list for c in ["line-bend-down"]):
+                target_layer = "BEND_DOWN"
+            elif any(c in cls_list for c in ["line-bend-tangent"]):
+                target_layer = "BEND_TANGENT"
+            elif any(c in cls_list for c in ["punch-marker", "punch-tag-text"]):
+                target_layer = "PUNCH"
             elif any(c in cls_list for c in ["line-thread", "line-thread-dashed"]):
                 target_layer = "THREADS"
             elif any(
@@ -175,6 +192,7 @@ class DXFRenderer:
                     "notes-text",
                     "view-title",
                     "view-scale",
+                    "bend-note-text",
                 ]
             ):
                 target_layer = "ANNOTATIONS"
@@ -254,3 +272,99 @@ class DXFRenderer:
                     )
 
         doc.saveas(output_path)
+
+    @classmethod
+    def export_flat_pattern_to_dxf(
+        cls,
+        flat_pattern: FlatPattern,
+        output_path: str,
+        *,
+        include_bend_tangents: bool = False,
+        include_etch_labels: bool = True,
+        layers: dict[str, str] | None = None,
+        dxfversion: str = "R2010",
+    ) -> None:
+        """Export a 1:1 CNC/laser-cutter DXF from a sheet metal ``FlatPattern``."""
+        from build123d_techdraw.recognizers.sheet_metal import BendDirection
+
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        layer_map = {
+            "outer_profile": "CUT_OUTER",
+            "inner_holes": "CUT_INNER",
+            "bend_up": "BEND_UP",
+            "bend_down": "BEND_DOWN",
+            "bend_tangent": "BEND_TANGENT",
+            "punch": "PUNCH",
+            "etch": "ETCH",
+        }
+        if layers:
+            layer_map.update(layers)
+
+        exporter = bd.ExportDXF(version=dxfversion, unit=bd.Unit.MM)
+        exporter.add_layer(layer_map["outer_profile"], color=ColorIndex.BLACK)
+        exporter.add_layer(layer_map["inner_holes"], color=ColorIndex.RED)
+        exporter.add_layer(
+            layer_map["bend_up"], color=ColorIndex.GREEN, line_type=bd.LineType.DASHED
+        )
+        exporter.add_layer(
+            layer_map["bend_down"], color=ColorIndex.YELLOW, line_type=bd.LineType.DASHED
+        )
+        exporter.add_layer(
+            layer_map["bend_tangent"], color=ColorIndex.GRAY, line_type=bd.LineType.DASHED
+        )
+        exporter.add_layer(layer_map["punch"], color=ColorIndex.CYAN)
+        exporter.add_layer(layer_map["etch"], color=ColorIndex.MAGENTA)
+
+        for ow in flat_pattern.outer_wires():
+            for edge in ow.edges():
+                exporter.add_shape(edge, layer=layer_map["outer_profile"])
+
+        for iw in flat_pattern.inner_wires():
+            for edge in iw.edges():
+                exporter.add_shape(edge, layer=layer_map["inner_holes"])
+
+        msp = exporter._modelspace
+        for b in flat_pattern.bends:
+            b_layer = (
+                layer_map["bend_up"] if b.direction == BendDirection.UP else layer_map["bend_down"]
+            )
+            msp.add_line(b.start_2d, b.end_2d, dxfattribs={"layer": b_layer})
+            if include_bend_tangents:
+                msp.add_line(
+                    b.tangent1_start_2d,
+                    b.tangent1_end_2d,
+                    dxfattribs={"layer": layer_map["bend_tangent"]},
+                )
+                msp.add_line(
+                    b.tangent2_start_2d,
+                    b.tangent2_end_2d,
+                    dxfattribs={"layer": layer_map["bend_tangent"]},
+                )
+            if include_etch_labels:
+                mx, my = b.midpoint_2d
+                msp.add_text(
+                    b.format_callout(include_tag=True),
+                    dxfattribs={
+                        "layer": layer_map["etch"],
+                        "height": 2.5,
+                        "rotation": b.angle_line_deg,
+                        "insert": (mx, my),
+                    },
+                )
+
+        for p in flat_pattern.punches:
+            cx, cy = p.center_2d
+            arm = 2.5
+            msp.add_line((cx - arm, cy), (cx + arm, cy), dxfattribs={"layer": layer_map["punch"]})
+            msp.add_line((cx, cy - arm), (cx, cy + arm), dxfattribs={"layer": layer_map["punch"]})
+            if include_etch_labels and p.tag:
+                msp.add_text(
+                    p.tag,
+                    dxfattribs={
+                        "layer": layer_map["etch"],
+                        "height": 2.2,
+                        "insert": (cx + 2.0, cy + 1.5),
+                    },
+                )
+
+        exporter.write(output_path)

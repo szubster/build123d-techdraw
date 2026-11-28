@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Self, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias
 
 import build123d as bd
 from build123d.exporters import Drawing
@@ -51,7 +51,9 @@ from build123d_techdraw.gpu.hlr import HLRMode, project_shape_gpu_hlr, resolve_h
 from build123d_techdraw.gpu.shading import PartColors, ViewStyle, shade_view_svg
 
 if TYPE_CHECKING:
+    from build123d_techdraw.annotations.sheet_metal import BendLineAnnotation, PunchMarker
     from build123d_techdraw.core.sheet import DrawingSheet
+    from build123d_techdraw.recognizers.sheet_metal import FlatPattern
     from build123d_techdraw.renderers.theme import Theme
 
 
@@ -110,6 +112,7 @@ class ViewType(Enum):
     SECTION = "section"
     DETAIL = "detail"
     AUXILIARY = "auxiliary"
+    FLAT_PATTERN = "flat_pattern"
 
 
 # Standard camera orientations: (look_from, look_up)
@@ -202,6 +205,7 @@ class SheetView:
         self.section_half: str | None = None
         self.parent_view: SheetView | None = None
         self.detail_shape: str | None = None
+        self.flat_pattern: FlatPattern | None = None
         # Factory + build parameters used by ``update_shape`` to regenerate this view.
         # Placement (center, scale, rotation) is taken from the live view at regeneration
         # time so that ``locate``/``align_to``/``scale_to`` are honoured.
@@ -480,6 +484,17 @@ class SheetView:
         dxfversion: str = "R2010",
     ) -> None:
         """Export 1:1 CAM manufacturing DXF from this 2D view (outer profile, holes, centerlines)."""
+        if self.flat_pattern is not None:
+            from build123d_techdraw.renderers.dxf import DXFRenderer
+
+            DXFRenderer.export_flat_pattern_to_dxf(
+                self.flat_pattern,
+                filepath,
+                layers=layers,
+                dxfversion=dxfversion,
+            )
+            return
+
         from build123d_techdraw.recognizers.features import recognize_holes
 
         os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
@@ -654,12 +669,13 @@ class SheetView:
         self.view_label_pos = reproj.view_label_pos
         self._visible_circles = reproj._visible_circles
         self.style = reproj.style
+        self.flat_pattern = reproj.flat_pattern
 
     def can_regenerate(self) -> bool:
         """Return True if ``update_shape`` is able to re-project this view's geometry."""
         if self.view_type == ViewType.DETAIL:
             return self._regen_factory is not None and self.parent_view is not None
-        if self.view_type in (ViewType.SECTION, ViewType.AUXILIARY):
+        if self.view_type in (ViewType.SECTION, ViewType.AUXILIARY, ViewType.FLAT_PATTERN):
             return self._regen_factory is not None
         return True
 
@@ -1774,6 +1790,74 @@ class SheetView:
             include_lengths=include_lengths,
             include_chamfers=include_chamfers,
             include_undercuts=include_undercuts,
+            tolerance=tolerance,
+        )
+
+    def add_bend_annotations(
+        self,
+        *,
+        include_tag: bool = True,
+        include_allowance: bool = False,
+        show_bend_extents: bool = False,
+        label_mode: Literal["auto", "inline", "leader"] = "auto",
+    ) -> list[BendLineAnnotation]:
+        """Attach ``BendLineAnnotation`` items for every bend on this flat pattern view."""
+        from build123d_techdraw.annotations.sheet_metal import BendLineAnnotation
+
+        if self.flat_pattern is None:
+            return []
+        created: list[BendLineAnnotation] = []
+        for bend in self.flat_pattern.bends:
+            ann = BendLineAnnotation(
+                bend,
+                include_tag=include_tag,
+                include_allowance=include_allowance,
+                show_bend_extents=show_bend_extents,
+                label_mode=label_mode,
+                view=self,
+            )
+            created.append(ann)
+        return created
+
+    def add_punch_markers(
+        self,
+        *,
+        show_tag: bool = True,
+        show_callout: bool = False,
+    ) -> list[PunchMarker]:
+        """Attach ``PunchMarker`` items for every punch on this flat pattern view."""
+        from build123d_techdraw.annotations.sheet_metal import PunchMarker
+
+        if self.flat_pattern is None:
+            return []
+        created: list[PunchMarker] = []
+        for punch in self.flat_pattern.punches:
+            ann = PunchMarker(
+                punch,
+                show_tag=show_tag,
+                show_callout=show_callout,
+                view=self,
+            )
+            created.append(ann)
+        return created
+
+    def auto_dimension_flat_pattern(
+        self,
+        *,
+        include_overall: bool = True,
+        include_bend_stations: bool = True,
+        include_punch_dims: bool = False,
+        tolerance: str | None = None,
+    ) -> list[Annotation]:
+        """Auto-dimension this flat pattern view with overall blank and bend-station dims."""
+        from build123d_techdraw.layout.sheet_metal import auto_dimension_flat_pattern_view
+
+        return auto_dimension_flat_pattern_view(
+            self,
+            flat_pattern=self.flat_pattern,
+            include_overall=include_overall,
+            include_bend_stations=include_bend_stations,
+            include_punch_dims=include_punch_dims,
             tolerance=tolerance,
         )
 
@@ -3374,6 +3458,110 @@ def project_auxiliary_view(
         project_auxiliary_view,
         face=face_normal,
         show_hidden=show_hidden,
+        view_label=view_label,
+        view_label_y=view_label_y,
+        view_label_offset_y=view_label_offset_y,
+    )
+
+
+def project_flat_pattern_to_view(
+    shape: Any,
+    center_x: float,
+    center_y: float,
+    scale: float = 1.0,
+    *,
+    k_factor: float | str = "din6935",
+    thickness: float | None = None,
+    base_face: bd.Face | None = None,
+    recognize_punches: bool = True,
+    align_longest_horizontal: bool = True,
+    view_label: str = "FLAT PATTERN",
+    view_label_y: float | None = None,
+    view_label_offset_y: float = 7.0,
+) -> SheetView:
+    """Unfold a 3D sheet metal shape (or wrap a ``FlatPattern``) into a 2D ``SheetView``."""
+    from build123d_techdraw.recognizers.sheet_metal import FlatPattern, unfold_sheet_metal
+
+    if isinstance(shape, FlatPattern):
+        fp = shape
+        source_shape = fp.source_shape if fp.source_shape is not None else fp.shape_2d
+    else:
+        fp = unfold_sheet_metal(
+            shape,
+            k_factor=k_factor,
+            thickness=thickness,
+            base_face=base_face,
+            recognize_punches=recognize_punches,
+            align_longest_horizontal=align_longest_horizontal,
+        )
+        source_shape = shape
+
+    exporter = bd.ExportSVG(unit=bd.Unit.MM)
+    exporter.add_layer("visible", line_color="black", line_weight=0.35)
+    edges = list(fp.shape_2d.edges())
+    if edges:
+        edge_shape: Any = edges[0] if len(edges) == 1 else bd.Compound(children=edges)
+        exporter.add_shape(edge_shape, layer="visible")
+
+    vb_min_x, vb_min_y, vb_w, vb_h, inner_content = _export_svg_to_inner(exporter)
+    orig_cx = vb_min_x + vb_w / 2.0
+    orig_cy = vb_min_y + vb_h / 2.0
+    exact_w = fp.blank_width if fp.blank_width > 0.0 else max(0.0, vb_w - 0.35)
+    exact_h = fp.blank_height if fp.blank_height > 0.0 else max(0.0, vb_h - 0.35)
+
+    inner_content = inner_content.replace('stroke="rgb(0,0,0)"', 'stroke="var(--line-visible)"')
+    inner_content = inner_content.replace('id="visible"', 'id="layer_visible" class="line-visible"')
+
+    view_id = f"view_flat_pattern_{int(center_x)}_{int(center_y)}"
+    transform = (
+        f"translate({center_x:.2f}, {center_y:.2f}) "
+        f"scale({scale:.4f}, {scale:.4f}) "
+        f"translate({-orig_cx:.2f}, {-orig_cy:.2f})"
+    )
+    svg_view_group = f"""
+    <!-- View: FLAT_PATTERN at ({center_x}, {center_y}) scale={scale} -->
+    <g id="{view_id}" class="sheet-view flat-pattern-view" transform="{transform}">
+        {inner_content}
+    </g>
+    """
+
+    lbl_y = (
+        view_label_y
+        if view_label_y is not None
+        else (center_y + (exact_h * scale / 2.0) + view_label_offset_y)
+    )
+    scale_str = format_iso_scale(scale)
+
+    view_res = SheetView(
+        view_type=ViewType.FLAT_PATTERN,
+        center_x=center_x,
+        center_y=center_y,
+        scale=scale,
+        width=exact_w * scale,
+        height=exact_h * scale,
+        model_origin=(orig_cx, -orig_cy),
+        projection_origin=bd.Vector(0.0, 0.0, 0.0),
+        proj_x=bd.Vector(1.0, 0.0, 0.0),
+        proj_y=bd.Vector(0.0, 1.0, 0.0),
+        orig_cx=orig_cx,
+        orig_cy=orig_cy,
+        svg_content=svg_view_group,
+        view_label=view_label,
+        view_label_pos=(center_x, lbl_y),
+        scale_label=scale_str,
+        shape=source_shape,
+        show_hidden=False,
+    )
+    view_res.inner_svg_content = inner_content
+    view_res.flat_pattern = fp
+    return _record_regen(
+        view_res,
+        project_flat_pattern_to_view,
+        k_factor=k_factor,
+        thickness=thickness,
+        base_face=base_face,
+        recognize_punches=recognize_punches,
+        align_longest_horizontal=align_longest_horizontal,
         view_label=view_label,
         view_label_y=view_label_y,
         view_label_offset_y=view_label_offset_y,
