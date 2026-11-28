@@ -1,6 +1,6 @@
 # Examples Gallery
 
-Explore all **12 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
+Explore all **13 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
 
 Regenerate every example locally with:
 
@@ -99,6 +99,25 @@ uv run python examples/generate_all.py
 ## Production Mechanical Drawings
 
 <div class="td-gallery-grid" markdown>
+
+<div class="td-gallery-card">
+  <div class="td-gallery-media">
+    <img src="../assets/examples/turned_shaft.svg" alt="Turned Drive Spindle Half-Section Drawing">
+  </div>
+  <div class="td-gallery-body">
+    <h3>Turned Drive Spindle (Half-Section &amp; DIN 509)</h3>
+    <p>Turned &amp; shaft drafting mode (<code>TurnedPartLayout</code>): ISO 128-3 <code>HalfSectionView</code>, ISO 129-1 §5.2.3 <code>HalfDiameterDimension</code>s crossing the axis of symmetry, automated chamfer callouts, and DIN 509 relief undercuts.</p>
+    <div class="td-gallery-meta">
+      <span class="td-badge">Half-Section</span>
+      <span class="td-badge">Half-Diameters</span>
+      <span class="td-badge">DIN 509</span>
+    </div>
+    <div class="td-gallery-links">
+      <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/turned_shaft.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+      <a href="../user-guide/sheets-and-views/#half-section-views-turned-shaft-component-mode-iso-128-3-iso-129-1-din-509">User Guide &rarr;</a>
+    </div>
+  </div>
+</div>
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
