@@ -15,6 +15,7 @@ from build123d_techdraw.annotations.callouts import (
     SectionCuttingLine,
     StepBadge,
     ThreadCallout,
+    UndercutCallout,
     WeldingSymbol,
     WeldType,
 )
@@ -29,6 +30,7 @@ from build123d_techdraw.annotations.dimensions import (
     ChainDimensionGroup,
     DiameterDimension,
     DimensionType,
+    HalfDiameterDimension,
     LinearDimension,
     OrdinateDimension,
     OrdinateDimensionGroup,
@@ -59,6 +61,13 @@ from build123d_techdraw.annotations.threads import (
     get_thread_spec,
     list_standard_threads,
 )
+from build123d_techdraw.annotations.undercuts import (
+    DIN509Spec,
+    get_din509_spec,
+    list_din509_undercuts,
+    match_din509_undercut,
+    recommend_din509_undercut,
+)
 
 __all__ = [
     "Anchor",
@@ -74,12 +83,14 @@ __all__ = [
     "ChainDimensionGroup",
     "ChamferCallout",
     "CosmeticThread",
+    "DIN509Spec",
     "DatumFeatureSymbol",
     "DiameterDimension",
     "DimensionType",
     "Direction",
     "FeatureControlFrame",
     "GDTCharacteristic",
+    "HalfDiameterDimension",
     "HoleCallout",
     "LeaderNote",
     "LinearDimension",
@@ -99,6 +110,7 @@ __all__ = [
     "ThreadCallout",
     "ThreadSpec",
     "Tolerance",
+    "UndercutCallout",
     "WeldType",
     "WeldingSymbol",
     "auto_cosmetic_threads",
@@ -106,9 +118,13 @@ __all__ = [
     "find_threads_by_tap_drill",
     "format_dimension_value",
     "get_clearance_hole",
+    "get_din509_spec",
     "get_tap_drill",
     "get_thread_spec",
+    "list_din509_undercuts",
     "list_standard_threads",
+    "match_din509_undercut",
+    "recommend_din509_undercut",
     "render_projection_cone_svg",
     "resolve_point_3d",
 ]

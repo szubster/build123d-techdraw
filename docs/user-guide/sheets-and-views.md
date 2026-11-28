@@ -98,6 +98,31 @@ section_view = sheet.add_section_view(
 )
 ```
 
+### Half-Section Views & Turned / Shaft Component Mode (ISO 128-3 / ISO 129-1 / DIN 509)
+
+For symmetrical lathe-turned components (shafts, spindles, bushings, sleeves), `HalfSectionView`
+renders one half as a hatched longitudinal section and the opposite half as an external elevation
+without hidden lines, separated cleanly along the axis of symmetry:
+
+```python
+from build123d_techdraw import BuildDrawing, SheetSize, TurnedPartLayout
+
+with BuildDrawing(SheetSize.A3_LANDSCAPE) as sheet:
+    # Automatically detects the revolution axis (X, Y, or Z), lays the shaft out
+    # horizontally, creates an ISO 128-3 half-section + optional end view, and places
+    # centerline half-dimensions, axial lengths, chamfer callouts, and DIN 509 undercuts.
+    TurnedPartLayout(
+        shaft,
+        section_mode="auto",  # "half_section" if bored, else "external"
+        include_end_view="auto",  # True / False / "auto"
+        auto_dimensions=True,
+        half_diameters=True,
+    )
+```
+
+In Algebraic mode, use `add_turned_part_views(sheet, shaft, ...)` or `sheet.add_half_section_view(...)`
+followed by `view.auto_dimension_turned()`.
+
 ### Broken Views (ISO 128-3)
 
 `view.add_break(interval=(lo, hi), axis="X", style="zigzag", gap=10.0)` cuts a span out of a long

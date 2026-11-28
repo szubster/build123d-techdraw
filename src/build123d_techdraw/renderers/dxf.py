@@ -155,6 +155,7 @@ class DXFRenderer:
                     "dim-text",
                     "radial-dim",
                     "diameter-dim",
+                    "half-diameter-dim",
                     "angular-dim",
                     "ordinate-dim",
                 ]

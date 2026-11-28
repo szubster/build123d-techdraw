@@ -34,6 +34,7 @@ class DimensionType(Enum):
     ALIGNED = "aligned"
     RADIAL = "radial"
     DIAMETER = "diameter"
+    HALF_DIAMETER = "half_diameter"
     ANGULAR = "angular"
     ORDINATE = "ordinate"
 
@@ -1327,6 +1328,462 @@ class DiameterDimension(Annotation):
             f'<text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="{text_anchor}" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>',
         ]
         return f'<g class="diameter-dim">{"".join(elements)}</g>'
+
+
+class HalfDiameterDimension(Annotation):
+    """ISO 129-1 §5.2.3 diametral centerline half-dimension for turned/symmetrical parts.
+
+    Draws a single witness/extension line and single arrowhead on one cylindrical contour,
+    with the dimension line extending past the axis of symmetry (centerline) by
+    ``past_centerline`` mm and carrying the full diameter value (``⌀D``).
+    """
+
+    def __init__(
+        self,
+        target: Any = None,
+        axis_point: Any = None,
+        diameter: float | None = None,
+        orientation: str = "auto",
+        side: str = "auto",
+        offset: float = 0.0,
+        dim_pos: float | None = None,
+        past_centerline: float = 5.0,
+        prefix: str = "⌀",
+        suffix: str = "",
+        text: str | None = None,
+        tolerance: str | Tolerance | None = None,
+        nominal: float | None = None,
+        font_size: float = 3.2,
+        arrow_size: float = 2.5,
+        feature_point: tuple[float, float] | None = None,
+        centerline_coord: float | None = None,
+        view: SheetView | None = None,
+        *,
+        anchor: Any = None,
+    ):
+        if target is None and anchor is not None:
+            target = anchor
+
+        self.orientation = orientation.lower()
+        self.side = side.lower()
+        self.offset = float(offset)
+        self.dim_pos = float(dim_pos) if dim_pos is not None else None
+        self.past_centerline = float(past_centerline)
+        self.prefix = prefix
+        self.suffix = suffix
+        self.nominal = nominal
+        self._explicit_diameter = diameter is not None
+        self._explicit_text = text is not None or nominal is not None
+        self._last_auto_text: str | None = None
+        if text is not None:
+            self.text: str | None = text
+        elif nominal is not None:
+            self.text = format_dimension_value(float(nominal))
+        elif diameter is not None:
+            self.text = format_dimension_value(float(diameter))
+        else:
+            self.text = None
+        self.tolerance = str(tolerance) if tolerance is not None else None
+        self.font_size = font_size
+        self.arrow_size = arrow_size
+        self.view = view
+        self.target: Any = None
+        self.axis_target: Any = axis_point
+        self._explicit_centerline_coord: float | None = centerline_coord
+        self.diameter: float = float(diameter) if diameter is not None else 0.0
+        self.feature_point: tuple[float, float] = (0.0, 0.0)
+        self.axis_coord: float = 0.0
+        self.dim_coord: float = 0.0
+        self.resolved_orientation: str = (
+            "horizontal" if self.orientation == "horizontal" else "vertical"
+        )
+        self.resolved = False
+        self._explicit_coords = False
+        self.anchor_stale = False
+        self.stale_reason: str | None = None
+
+        if feature_point is not None and (centerline_coord is not None or axis_point is not None):
+            fx, fy = float(feature_point[0]), float(feature_point[1])
+            self._init_explicit_coords(fx, fy, centerline_coord, axis_point)
+        elif (
+            target is not None
+            and not is_topological_entity(target)
+            and isinstance(target, (tuple, list))
+            and len(target) == 2
+            and (centerline_coord is not None or axis_point is not None)
+        ):
+            fx, fy = float(target[0]), float(target[1])
+            self._init_explicit_coords(fx, fy, centerline_coord, axis_point)
+        else:
+            self.target = target
+
+        target_view = view or CURRENT_VIEW.get()
+        if target_view is not None:
+            self._attach_to_view(target_view)
+        else:
+            target_sheet = CURRENT_SHEET.get()
+            if target_sheet is not None and self not in target_sheet.annotations:
+                target_sheet.annotations.append(self)
+
+    def _init_explicit_coords(
+        self,
+        fx: float,
+        fy: float,
+        centerline_coord: float | None,
+        axis_point: Any,
+    ) -> None:
+        self.feature_point = (fx, fy)
+        is_horiz = self.orientation == "horizontal"
+        idx = 0 if is_horiz else 1
+        if centerline_coord is not None:
+            ax_c = float(centerline_coord)
+        elif isinstance(axis_point, (tuple, list)):
+            ax_c = float(axis_point[idx])
+        elif axis_point is not None:
+            ax_c = float(axis_point)
+        else:
+            ax_c = 0.0
+        self.resolved_orientation = "horizontal" if is_horiz else "vertical"
+        self.axis_coord = ax_c
+        self.dim_coord = (
+            self.dim_pos if self.dim_pos is not None else ((fy if is_horiz else fx) + self.offset)
+        )
+        if self.text is None:
+            paper_r = abs((fx - ax_c) if is_horiz else (fy - ax_c))
+            self.diameter = 2.0 * paper_r
+            self.text = format_dimension_value(self.diameter)
+        self.resolved = True
+        self._explicit_coords = True
+
+    def _rebind_to_view(self, view: SheetView) -> None:
+        if not self._explicit_coords:
+            self.resolved = False
+            if not self._explicit_text and not self._explicit_diameter:
+                self._last_auto_text = self.text
+                self.text = None
+            self._attach_to_view(view)
+
+    def _pick_side(self, view: SheetView, *, is_internal: bool, horizontal_axis: bool) -> str:
+        if self.side != "auto":
+            return self.side
+        sec_half = view.section_half
+        if horizontal_axis:
+            if sec_half in ("top", "bottom"):
+                if is_internal:
+                    return sec_half
+                return "bottom" if sec_half == "top" else "top"
+            return "top"
+        if sec_half in ("left", "right"):
+            if is_internal:
+                return sec_half
+            return "left" if sec_half == "right" else "right"
+        return "right"
+
+    def _attach_to_view(self, view: SheetView) -> None:
+        self.view = view
+        if not self.resolved and self.target is not None:
+            import build123d as bd
+
+            from build123d_techdraw.recognizers.features import _is_internal_cylinder
+
+            v_shape = view.shape
+            if not isinstance(self.target, (tuple, list)):
+                self.target = ensure_anchor(self.target, v_shape) or self.target
+            if self.axis_target is not None and not isinstance(
+                self.axis_target, (int, float, tuple, list)
+            ):
+                self.axis_target = ensure_anchor(self.axis_target, v_shape) or self.axis_target
+
+            prev_text = self._last_auto_text
+            eff_target: Any = self.target
+            if isinstance(self.target, Anchor):
+                resolved_ent = self.target.resolve_entity(v_shape)
+                if resolved_ent is None and self.target.is_stale:
+                    resolved_ent = self.target.last_resolved_entity
+                if resolved_ent is not None:
+                    eff_target = resolved_ent
+
+            resolved_geom = False
+            if isinstance(eff_target, bd.Face) and eff_target.geom_type == bd.GeomType.CYLINDER:
+                axis = eff_target.axis_of_rotation
+                r_val = eff_target.radius
+                if axis is not None and r_val is not None and float(r_val) > 0.0:
+                    model_r = float(r_val)
+                    paper_r = model_r * view.scale
+                    is_int = _is_internal_cylinder(eff_target)
+
+                    # Find axial span of cylindrical face along its revolution axis
+                    ax_pos = axis.position
+                    ax_dir = axis.direction.normalized()
+                    t_vals: list[float] = []
+                    for v in eff_target.vertices():
+                        t_vals.append(float((bd.Vector(v.X, v.Y, v.Z) - ax_pos).dot(ax_dir)))
+                    if t_vals:
+                        t_min, t_max = min(t_vals), max(t_vals)
+                    else:
+                        t_min, t_max = -5.0, 5.0
+                    p0_3d = ax_pos + ax_dir * t_min
+                    p1_3d = ax_pos + ax_dir * t_max
+                    s0 = view.to_sheet_3d(float(p0_3d.X), float(p0_3d.Y), float(p0_3d.Z))
+                    s1 = view.to_sheet_3d(float(p1_3d.X), float(p1_3d.Y), float(p1_3d.Z))
+
+                    if self.orientation == "auto":
+                        horizontal_axis = abs(s1[0] - s0[0]) >= abs(s1[1] - s0[1])
+                    else:
+                        horizontal_axis = self.orientation == "vertical"
+
+                    side = self._pick_side(
+                        view, is_internal=is_int, horizontal_axis=horizontal_axis
+                    )
+                    if horizontal_axis:
+                        self.resolved_orientation = "vertical"
+                        ax_y = 0.5 * (s0[1] + s1[1])
+                        x_lo, x_hi = min(s0[0], s1[0]), max(s0[0], s1[0])
+                        edge_y = ax_y - paper_r if side == "top" else ax_y + paper_r
+                        if self.dim_pos is not None:
+                            dim_x = self.dim_pos
+                            edge_x = x_lo if dim_x < x_lo else (x_hi if dim_x > x_hi else dim_x)
+                        elif self.offset < 0.0:
+                            edge_x = x_lo
+                            dim_x = x_lo + self.offset
+                        elif self.offset > 0.0:
+                            edge_x = x_hi
+                            dim_x = x_hi + self.offset
+                        else:
+                            edge_x = 0.5 * (x_lo + x_hi)
+                            dim_x = edge_x
+                        self.feature_point = (edge_x, edge_y)
+                        self.axis_coord = ax_y
+                        self.dim_coord = dim_x
+                    else:
+                        self.resolved_orientation = "horizontal"
+                        ax_x = 0.5 * (s0[0] + s1[0])
+                        y_lo, y_hi = min(s0[1], s1[1]), max(s0[1], s1[1])
+                        edge_x = ax_x - paper_r if side == "left" else ax_x + paper_r
+                        if self.dim_pos is not None:
+                            dim_y = self.dim_pos
+                            edge_y = y_lo if dim_y < y_lo else (y_hi if dim_y > y_hi else dim_y)
+                        elif self.offset < 0.0:
+                            edge_y = y_lo
+                            dim_y = y_lo + self.offset
+                        elif self.offset > 0.0:
+                            edge_y = y_hi
+                            dim_y = y_hi + self.offset
+                        else:
+                            edge_y = 0.5 * (y_lo + y_hi)
+                            dim_y = edge_y
+                        self.feature_point = (edge_x, edge_y)
+                        self.axis_coord = ax_x
+                        self.dim_coord = dim_y
+
+                    if not self._explicit_diameter:
+                        self.diameter = 2.0 * model_r
+                    if self.text is None:
+                        self.text = format_dimension_value(self.diameter)
+                    resolved_geom = True
+
+            elif isinstance(eff_target, bd.Edge) and eff_target.geom_type == bd.GeomType.CIRCLE:
+                c = eff_target.arc_center
+                model_r = float(eff_target.radius)
+                paper_r = model_r * view.scale
+                n = eff_target.normal()
+                s0 = view.to_sheet_3d(float(c.X), float(c.Y), float(c.Z))
+                s1 = view.to_sheet_3d(float(c.X + n.X), float(c.Y + n.Y), float(c.Z + n.Z))
+                if self.orientation == "auto":
+                    horizontal_axis = abs(s1[0] - s0[0]) >= abs(s1[1] - s0[1])
+                else:
+                    horizontal_axis = self.orientation == "vertical"
+                side = self._pick_side(view, is_internal=False, horizontal_axis=horizontal_axis)
+                if horizontal_axis:
+                    self.resolved_orientation = "vertical"
+                    edge_y = s0[1] - paper_r if side == "top" else s0[1] + paper_r
+                    self.feature_point = (s0[0], edge_y)
+                    self.axis_coord = s0[1]
+                    self.dim_coord = (
+                        self.dim_pos if self.dim_pos is not None else s0[0] + self.offset
+                    )
+                else:
+                    self.resolved_orientation = "horizontal"
+                    edge_x = s0[0] - paper_r if side == "left" else s0[0] + paper_r
+                    self.feature_point = (edge_x, s0[1])
+                    self.axis_coord = s0[0]
+                    self.dim_coord = (
+                        self.dim_pos if self.dim_pos is not None else s0[1] + self.offset
+                    )
+                if not self._explicit_diameter:
+                    self.diameter = 2.0 * model_r
+                if self.text is None:
+                    self.text = format_dimension_value(self.diameter)
+                resolved_geom = True
+
+            if not resolved_geom:
+                pt = resolve_point_to_sheet(self.target, view)
+                self.feature_point = pt
+                if self.axis_target is not None:
+                    if isinstance(self.axis_target, (int, float)):
+                        ax_pt = (float(self.axis_target), float(self.axis_target))
+                    else:
+                        ax_pt = resolve_point_to_sheet(self.axis_target, view)
+                else:
+                    ax_pt = (view.center_x, view.center_y)
+
+                if self.orientation == "horizontal":
+                    self.resolved_orientation = "horizontal"
+                    self.axis_coord = (
+                        float(self._explicit_centerline_coord)
+                        if self._explicit_centerline_coord is not None
+                        else ax_pt[0]
+                    )
+                    self.dim_coord = (
+                        self.dim_pos if self.dim_pos is not None else pt[1] + self.offset
+                    )
+                    paper_r = abs(pt[0] - self.axis_coord)
+                else:
+                    self.resolved_orientation = "vertical"
+                    self.axis_coord = (
+                        float(self._explicit_centerline_coord)
+                        if self._explicit_centerline_coord is not None
+                        else ax_pt[1]
+                    )
+                    self.dim_coord = (
+                        self.dim_pos if self.dim_pos is not None else pt[0] + self.offset
+                    )
+                    paper_r = abs(pt[1] - self.axis_coord)
+
+                if not self._explicit_diameter:
+                    self.diameter = 2.0 * paper_r / (view.scale if view.scale else 1.0)
+                if self.text is None:
+                    self.text = format_dimension_value(self.diameter)
+
+            stale1 = isinstance(self.target, Anchor) and self.target.is_stale
+            stale2 = isinstance(self.axis_target, Anchor) and self.axis_target.is_stale
+            if stale1 or stale2:
+                self.anchor_stale = True
+                self.stale_reason = stale_reason_of(self.target, self.axis_target)
+                if prev_text is not None and not self._explicit_text:
+                    self.text = prev_text
+            else:
+                self.anchor_stale = False
+                self.stale_reason = None
+            self.resolved = True
+
+        self._register(view)
+
+    def _display_string(self) -> str:
+        disp_val = self.text if self.text is not None else format_dimension_value(self.diameter)
+        # Avoid doubling the diameter prefix when user passes e.g. text="⌀40"
+        eff_prefix = "" if (self.prefix and disp_val.startswith(self.prefix)) else self.prefix
+        full_str = f"{eff_prefix}{disp_val}{self.suffix}"
+        if self.tolerance:
+            full_str += f" {self.tolerance}"
+        return full_str
+
+    def _line_span_1d(self) -> tuple[float, float, float]:
+        """Return ``(edge_coord, end_coord, text_coord)`` along the measurement axis."""
+        full_str = self._display_string()
+        text_w = _estimate_text_width(full_str, self.font_size)
+        if self.resolved_orientation == "vertical":
+            edge_c = self.feature_point[1]
+        else:
+            edge_c = self.feature_point[0]
+        axis_c = self.axis_coord
+        side_sign = -1.0 if edge_c < axis_c else 1.0
+        radius_paper = abs(edge_c - axis_c)
+        end_c = axis_c - side_sign * self.past_centerline
+
+        # Feature-side span clear of the arrowhead
+        arrow_base = edge_c - side_sign * self.arrow_size
+        feature_clear = radius_paper - self.arrow_size
+        if feature_clear >= text_w + 2.0:
+            # Place text cleanly on the feature side, clear of the centerline dash-dot
+            text_c = 0.5 * (arrow_base + axis_c)
+        else:
+            # Ensure the half-dimension line past the centerline accommodates the label cleanly
+            min_total = self.arrow_size + text_w + 2.5
+            cur_total = radius_paper + self.past_centerline
+            if cur_total < min_total:
+                end_c = edge_c - side_sign * min_total
+            text_c = 0.5 * (arrow_base + end_c)
+        return edge_c, end_c, text_c
+
+    def bounding_box_2d(self) -> BBox2D:
+        edge_c, end_c, _ = self._line_span_1d()
+        if self.resolved_orientation == "vertical":
+            dim_x = self.dim_coord
+            lo_y, hi_y = min(edge_c, end_c), max(edge_c, end_c)
+            return (dim_x - 4.5, lo_y - 1.0, dim_x + 2.0, hi_y + 1.0)
+        dim_y = self.dim_coord
+        lo_x, hi_x = min(edge_c, end_c), max(edge_c, end_c)
+        return (lo_x - 1.0, dim_y - 4.5, hi_x + 1.0, dim_y + 2.0)
+
+    def to_svg(self) -> str:
+        if not self.resolved and self.target is not None:
+            return ""
+        full_str = self._display_string()
+        edge_c, end_c, text_c = self._line_span_1d()
+        ext_gap = 1.5
+        ext_overshoot = 2.0
+        elements: list[str] = []
+
+        if self.resolved_orientation == "vertical":
+            edge_x, edge_y = self.feature_point[0], edge_c
+            dim_x = self.dim_coord
+            side_sign = -1.0 if edge_y < self.axis_coord else 1.0
+
+            # Single witness / extension line when dimension line is offset from feature edge
+            if abs(dim_x - edge_x) > ext_gap:
+                ext_dir = 1.0 if dim_x >= edge_x else -1.0
+                ext_x1 = edge_x + ext_dir * ext_gap
+                ext_x2 = dim_x + ext_dir * ext_overshoot
+                elements.append(
+                    f'<line x1="{ext_x1:.2f}" y1="{edge_y:.2f}" x2="{ext_x2:.2f}" y2="{edge_y:.2f}" '
+                    f'class="dim-line" stroke-width="0.25"/>'
+                )
+
+            # Half-dimension line crossing axis of symmetry
+            elements.append(
+                f'<line x1="{dim_x:.2f}" y1="{edge_y:.2f}" x2="{dim_x:.2f}" y2="{end_c:.2f}" '
+                f'class="dim-line" stroke-width="0.3"/>'
+            )
+            # Single arrowhead at the feature contour
+            elements.append(render_arrowhead(dim_x, edge_y, 0.0, side_sign, length=self.arrow_size))
+            # ISO 3098 aligned text reading from the right
+            tx = dim_x - 1.4
+            elements.append(
+                f'<text x="{tx:.2f}" y="{text_c:.2f}" transform="rotate(-90 {tx:.2f} {text_c:.2f})" '
+                f'class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">'
+                f"{html.escape(full_str)}</text>"
+            )
+        else:
+            edge_x, edge_y = edge_c, self.feature_point[1]
+            dim_y = self.dim_coord
+            side_sign = -1.0 if edge_x < self.axis_coord else 1.0
+
+            # Single witness / extension line when dimension line is offset from feature edge
+            if abs(dim_y - edge_y) > ext_gap:
+                ext_dir = 1.0 if dim_y >= edge_y else -1.0
+                ext_y1 = edge_y + ext_dir * ext_gap
+                ext_y2 = dim_y + ext_dir * ext_overshoot
+                elements.append(
+                    f'<line x1="{edge_x:.2f}" y1="{ext_y1:.2f}" x2="{edge_x:.2f}" y2="{ext_y2:.2f}" '
+                    f'class="dim-line" stroke-width="0.25"/>'
+                )
+
+            # Half-dimension line crossing axis of symmetry
+            elements.append(
+                f'<line x1="{edge_x:.2f}" y1="{dim_y:.2f}" x2="{end_c:.2f}" y2="{dim_y:.2f}" '
+                f'class="dim-line" stroke-width="0.3"/>'
+            )
+            # Single arrowhead at the feature contour
+            elements.append(render_arrowhead(edge_x, dim_y, side_sign, 0.0, length=self.arrow_size))
+            # ISO 3098 upright text above dimension line
+            ty = dim_y - 1.2
+            elements.append(
+                f'<text x="{text_c:.2f}" y="{ty:.2f}" class="dim-text" text-anchor="middle" '
+                f'font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>'
+            )
+
+        return f'<g class="half-diameter-dim">{"".join(elements)}</g>'
 
 
 class AngularDimension(Annotation):

@@ -23,6 +23,7 @@ from build123d_techdraw.annotations.callouts import (
     HoleCallout,
     LeaderNote,
     ThreadCallout,
+    UndercutCallout,
     WeldingSymbol,
     WeldType,
 )
@@ -31,6 +32,7 @@ from build123d_techdraw.annotations.dimensions import (
     AngularDimension,
     DiameterDimension,
     DimensionType,
+    HalfDiameterDimension,
     LinearDimension,
     OrdinateDimension,
     RadialDimension,
@@ -197,6 +199,7 @@ class SheetView:
         self.hatch_pitch: float | None = None
         self.hatch_angle: float | None = None
         self.hatch_id: str | None = None
+        self.section_half: str | None = None
         self.parent_view: SheetView | None = None
         self.detail_shape: str | None = None
         # Factory + build parameters used by ``update_shape`` to regenerate this view.
@@ -1294,13 +1297,15 @@ class SheetView:
 
     def chamfer_callout(
         self,
-        target: Any,
+        target: Any = None,
         width: float | None = None,
         angle_deg: float = 45.0,
         style: str = "iso",
         quantity: int | None = None,
         elbow_dx: float = 15.0,
         elbow_dy: float = -12.0,
+        *,
+        anchor: Any = None,
     ) -> ChamferCallout:
         """Add an ISO/ASME chamfer callout leader note."""
         cc = ChamferCallout(
@@ -1311,6 +1316,7 @@ class SheetView:
             quantity=quantity,
             elbow_offset=(elbow_dx, elbow_dy),
             view=self,
+            anchor=anchor,
         )
         return cc
 
@@ -1679,6 +1685,95 @@ class SheetView:
             self,
             threaded_diameters=threaded_diameters,
             infer_threads=infer_threads,
+            tolerance=tolerance,
+        )
+
+    def dim_half_diameter(
+        self,
+        target: Any = None,
+        axis_point: Any = None,
+        diameter: float | None = None,
+        orientation: str = "auto",
+        side: str = "auto",
+        offset: float = 0.0,
+        dim_pos: float | None = None,
+        past_centerline: float = 5.0,
+        text: str | None = None,
+        tolerance: str | Tolerance | None = None,
+        prefix: str = "⌀",
+        suffix: str = "",
+        *,
+        anchor: Any = None,
+    ) -> HalfDiameterDimension:
+        """Add an ISO 129-1 §5.2.3 diametral centerline half-dimension to this view."""
+        dim = HalfDiameterDimension(
+            target=target,
+            axis_point=axis_point,
+            diameter=diameter,
+            orientation=orientation,
+            side=side,
+            offset=offset,
+            dim_pos=dim_pos,
+            past_centerline=past_centerline,
+            text=text,
+            tolerance=tolerance,
+            prefix=prefix,
+            suffix=suffix,
+            view=self,
+            anchor=anchor,
+        )
+        self.add(dim)
+        return dim
+
+    def undercut_callout(
+        self,
+        target: Any = None,
+        spec: Any = "E 0.8x0.3",
+        roughness: str | None = None,
+        quantity: int | None = None,
+        include_standard: bool = True,
+        elbow_dx: float = 15.0,
+        elbow_dy: float = -12.0,
+        *,
+        anchor: Any = None,
+    ) -> UndercutCallout:
+        """Add a DIN 509 relief undercut callout to this view."""
+        uc = UndercutCallout(
+            target=target,
+            spec=spec,
+            roughness=roughness,
+            quantity=quantity,
+            include_standard=include_standard,
+            elbow_offset=(elbow_dx, elbow_dy),
+            view=self,
+            anchor=anchor,
+        )
+        return uc
+
+    def auto_dimension_turned(
+        self,
+        shape: Any | None = None,
+        *,
+        half_diameters: bool = True,
+        include_centerline: bool = True,
+        include_diameters: bool = True,
+        include_lengths: bool = True,
+        include_chamfers: bool = True,
+        include_undercuts: bool = True,
+        tolerance: str | None = None,
+    ) -> list[Annotation]:
+        """Automatically dimension a turned/cylindrical view using ISO lathe conventions."""
+        from build123d_techdraw.layout.turned import auto_dimension_turned_view
+
+        return auto_dimension_turned_view(
+            self,
+            shape=shape,
+            half_diameters=half_diameters,
+            include_centerline=include_centerline,
+            include_diameters=include_diameters,
+            include_lengths=include_lengths,
+            include_chamfers=include_chamfers,
+            include_undercuts=include_undercuts,
             tolerance=tolerance,
         )
 
@@ -2476,6 +2571,359 @@ def project_section_to_view(
         view,
         project_section_to_view,
         cutting_plane=cutting_plane,
+        view_label=view_label,
+        view_label_y=view_label_y,
+        view_label_offset_y=view_label_offset_y,
+        model_origin=model_origin,
+        show_background=show_background,
+        hatch=hatch,
+        hatch_pitch=hatch_pitch,
+        hatch_angle=hatch_angle,
+    )
+
+
+def _filter_edges_off_symmetry_axis(
+    edges: list[bd.Edge], *, horizontal_axis: bool, tol: float = 1e-2
+) -> list[bd.Edge]:
+    """Drop projected 2D edges that lie strictly along the symmetry axis (Y=0 or X=0)."""
+    kept: list[bd.Edge] = []
+    for edge in edges:
+        bb = edge.bounding_box()
+        if horizontal_axis:
+            if abs(float(bb.min.Y)) < tol and abs(float(bb.max.Y)) < tol:
+                continue
+        elif abs(float(bb.min.X)) < tol and abs(float(bb.max.X)) < tol:
+            continue
+        kept.append(edge)
+    return kept
+
+
+def project_plane_to_view(
+    shape: bd.Solid | bd.Compound | Any,
+    plane: bd.Plane,
+    center_x: float,
+    center_y: float,
+    scale: float = 1.0,
+    show_hidden: bool = False,
+    view_label: str | None = None,
+    view_label_y: float | None = None,
+    view_label_offset_y: float = 7.0,
+    view_type: ViewType = ViewType.AUXILIARY,
+) -> SheetView:
+    """Project a 3D shape orthographically onto an arbitrary ``bd.Plane``.
+
+    ``plane.x_dir`` maps to sheet right (+X), ``plane.y_dir`` maps to sheet up (-Y),
+    and ``plane.z_dir`` is the viewing direction toward the observer.
+    """
+    shape_local = plane.to_local_coords(shape)
+    if not isinstance(shape_local, Shape):
+        raise TypeError(f"Unexpected to_local_coords result {type(shape_local).__name__}")
+
+    dwg = Drawing(
+        shape_local,
+        look_at=(0.0, 0.0, 0.0),
+        look_from=(0.0, 0.0, 1.0),
+        look_up=(0.0, 1.0, 0.0),
+        with_hidden=show_hidden,
+    )
+    exporter = bd.ExportSVG(unit=bd.Unit.MM)
+
+    if show_hidden and len(dwg.hidden_lines.edges()) > 0:
+        exporter.add_layer(
+            "hidden", line_color="gray", line_weight=0.18, line_type=bd.LineType.DASHED
+        )
+        exporter.add_shape(dwg.hidden_lines, layer="hidden")
+
+    exporter.add_layer("visible", line_color="black", line_weight=0.35)
+    exporter.add_shape(dwg.visible_lines, layer="visible")
+
+    vb_min_x, vb_min_y, vb_w, vb_h, inner_content = _export_svg_to_inner(exporter)
+    orig_cx = vb_min_x + vb_w / 2.0
+    orig_cy = vb_min_y + vb_h / 2.0
+
+    inner_content = inner_content.replace('stroke="rgb(0,0,0)"', 'stroke="var(--line-visible)"')
+    inner_content = inner_content.replace(
+        'stroke="rgb(128,128,128)"', 'stroke="var(--line-hidden)"'
+    )
+    inner_content = inner_content.replace('id="visible"', 'id="layer_visible" class="line-visible"')
+    inner_content = inner_content.replace('id="hidden"', 'id="layer_hidden" class="line-hidden"')
+
+    try:
+        geom_bb = dwg.visible_lines.bounding_box()
+        exact_w = float(geom_bb.size.X)
+        exact_h = float(geom_bb.size.Y)
+    except Exception:
+        exact_w = max(0.0, vb_w - 0.35)
+        exact_h = max(0.0, vb_h - 0.35)
+
+    view_id = f"view_plane_{int(center_x)}_{int(center_y)}"
+    transform = (
+        f"translate({center_x:.2f}, {center_y:.2f}) "
+        f"scale({scale:.4f}, {scale:.4f}) "
+        f"translate({-orig_cx:.2f}, {-orig_cy:.2f})"
+    )
+    svg_view_group = f"""
+    <!-- View: PLANE ({view_type.value.upper()}) at ({center_x}, {center_y}) scale={scale} -->
+    <g id="{view_id}" class="sheet-view" transform="{transform}">
+        {inner_content}
+    </g>
+    """
+
+    lbl_pos = None
+    scale_str = None
+    if view_label:
+        lbl_y = (
+            view_label_y
+            if view_label_y is not None
+            else (center_y + (exact_h * scale / 2.0) + view_label_offset_y)
+        )
+        scale_str = format_iso_scale(scale)
+        lbl_pos = (center_x, lbl_y)
+
+    view_res = SheetView(
+        view_type=view_type,
+        center_x=center_x,
+        center_y=center_y,
+        scale=scale,
+        width=exact_w * scale,
+        height=exact_h * scale,
+        model_origin=(orig_cx, -orig_cy),
+        projection_origin=plane.origin,
+        proj_x=plane.x_dir,
+        proj_y=plane.y_dir,
+        orig_cx=orig_cx,
+        orig_cy=orig_cy,
+        svg_content=svg_view_group,
+        view_label=view_label,
+        view_label_pos=lbl_pos,
+        scale_label=scale_str,
+        shape=shape,
+        show_hidden=show_hidden,
+    )
+    view_res.inner_svg_content = inner_content
+    return _record_regen(
+        view_res,
+        project_plane_to_view,
+        plane=plane,
+        show_hidden=show_hidden,
+        view_label=view_label,
+        view_label_y=view_label_y,
+        view_label_offset_y=view_label_offset_y,
+        view_type=view_type,
+    )
+
+
+def project_half_section_to_view(
+    shape: bd.Solid | bd.Compound | Any,
+    cutting_plane: bd.Plane,
+    center_x: float,
+    center_y: float,
+    scale: float = 1.0,
+    section_half: str = "top",
+    view_label: str | None = "HALF SECTION",
+    view_label_y: float | None = None,
+    view_label_offset_y: float = 7.0,
+    model_origin: tuple[float, float] | None = None,
+    show_background: bool = True,
+    hatch: str = "steel",
+    hatch_pitch: float = 4.0,
+    hatch_angle: float = 45.0,
+) -> SheetView:
+    """Project an ISO 128-3 half-section view of a symmetrical / turned part.
+
+    One half of the view (``section_half``: ``"top"``, ``"bottom"``, ``"left"``, or ``"right"``)
+    shows the hatched longitudinal section cut through ``cutting_plane``; the opposite half
+    shows the external unsectioned orthographic view without hidden lines, separated cleanly
+    along the symmetry axis with no solid seam edge.
+    """
+    half_key = section_half.strip().lower()
+    if half_key not in ("top", "bottom", "left", "right"):
+        raise ValueError(
+            f"section_half must be 'top', 'bottom', 'left', or 'right', got {section_half!r}."
+        )
+    horizontal_axis = half_key in ("top", "bottom")
+
+    shape_local = cutting_plane.to_local_coords(shape)
+    if not isinstance(shape_local, Shape):
+        raise TypeError(f"Unexpected to_local_coords result {type(shape_local).__name__}")
+
+    bb = shape_local.bounding_box()
+    extent = max(float(bb.size.X), float(bb.size.Y), float(bb.size.Z), 10.0) * 3.0
+
+    # Define 2D clipping rectangle and 3D half-space boxes in local cutting_plane frame
+    if half_key == "top":
+        sec_rect = bd.Pos(0.0, extent * 0.5, 0.0) * bd.Rectangle(extent * 2.0, extent)
+        sec_box = bd.Pos(0.0, extent * 0.5, 0.0) * bd.Box(extent * 2.0, extent, extent * 2.0)
+        ext_box = bd.Pos(0.0, -extent * 0.5, 0.0) * bd.Box(extent * 2.0, extent, extent * 2.0)
+    elif half_key == "bottom":
+        sec_rect = bd.Pos(0.0, -extent * 0.5, 0.0) * bd.Rectangle(extent * 2.0, extent)
+        sec_box = bd.Pos(0.0, -extent * 0.5, 0.0) * bd.Box(extent * 2.0, extent, extent * 2.0)
+        ext_box = bd.Pos(0.0, extent * 0.5, 0.0) * bd.Box(extent * 2.0, extent, extent * 2.0)
+    elif half_key == "right":
+        sec_rect = bd.Pos(extent * 0.5, 0.0, 0.0) * bd.Rectangle(extent, extent * 2.0)
+        sec_box = bd.Pos(extent * 0.5, 0.0, 0.0) * bd.Box(extent, extent * 2.0, extent * 2.0)
+        ext_box = bd.Pos(-extent * 0.5, 0.0, 0.0) * bd.Box(extent, extent * 2.0, extent * 2.0)
+    else:  # left
+        sec_rect = bd.Pos(-extent * 0.5, 0.0, 0.0) * bd.Rectangle(extent, extent * 2.0)
+        sec_box = bd.Pos(-extent * 0.5, 0.0, 0.0) * bd.Box(extent, extent * 2.0, extent * 2.0)
+        ext_box = bd.Pos(extent * 0.5, 0.0, 0.0) * bd.Box(extent, extent * 2.0, extent * 2.0)
+
+    # 1. Cut faces clipped strictly to the sectioned half
+    sec_raw = bd.section(shape_local, section_by=bd.Plane.XY)  # pyright: ignore[reportArgumentType]
+    sec_faces: list[bd.Face] = []
+    for face in sec_raw.faces():
+        with contextlib.suppress(Exception):
+            inter = face.intersect(sec_rect)
+            if inter is not None:
+                for sub in inter.faces():
+                    if isinstance(sub, bd.Face) and sub.area > 1e-6:
+                        sec_faces.append(sub)
+
+    sec_faces.sort(key=lambda f: (round(f.center().X, 4), round(f.center().Y, 4), round(f.area, 4)))
+    sec_outline_edges = _filter_edges_off_symmetry_axis(
+        [e for f in sec_faces for e in f.edges()], horizontal_axis=horizontal_axis
+    )
+
+    # 2. Background visible edges behind the sectioned half
+    bg_edges: list[bd.Edge] = []
+    if show_background:
+        with contextlib.suppress(Exception):
+            back_half = _split_keep_bottom(shape_local, bd.Plane.XY)
+            sec_back = _intersect_to_compound(back_half, sec_box)
+            if sec_back is not None:
+                dwg_bg = Drawing(
+                    sec_back,
+                    look_at=(0.0, 0.0, 0.0),
+                    look_from=(0.0, 0.0, 1.0),
+                    look_up=(0.0, 1.0, 0.0),
+                    with_hidden=False,
+                )
+                bg_edges = _filter_edges_off_symmetry_axis(
+                    list(dwg_bg.visible_lines.edges()), horizontal_axis=horizontal_axis
+                )
+
+    # 3. External unsectioned half visible edges (no hidden lines per ISO 128-3)
+    ext_edges: list[bd.Edge] = []
+    with contextlib.suppress(Exception):
+        ext_part = _intersect_to_compound(shape_local, ext_box)
+        if ext_part is not None:
+            dwg_ext = Drawing(
+                ext_part,
+                look_at=(0.0, 0.0, 0.0),
+                look_from=(0.0, 0.0, 1.0),
+                look_up=(0.0, 1.0, 0.0),
+                with_hidden=False,
+            )
+            ext_edges = _filter_edges_off_symmetry_axis(
+                list(dwg_ext.visible_lines.edges()), horizontal_axis=horizontal_axis
+            )
+
+    # 4. Assemble SVG layers cleanly: fill-only hatch + non-axis visible outlines
+    h_mat = hatch.lower().strip()
+    if hatch_pitch == 4.0 and hatch_angle == 45.0 and h_mat in ("steel", "ansi31"):
+        hatch_id = "sectionHatch"
+    else:
+        hatch_id = f"hatch_{h_mat}_{int(hatch_pitch)}_{int(hatch_angle)}"
+
+    exporter = bd.ExportSVG(unit=bd.Unit.MM)
+    all_geom: list[Any] = []
+
+    if sec_faces:
+        sec_comp = bd.Compound(sec_faces)
+        all_geom.append(sec_comp)
+        exporter.add_layer("hatch_faces", line_color=None, line_weight=0.0, fill_color="gray")
+        exporter.add_shape(sec_comp, layer="hatch_faces")
+
+    if bg_edges:
+        bg_comp = bd.Compound(bg_edges)
+        all_geom.append(bg_comp)
+        exporter.add_layer("visible_bg", line_color="gray", line_weight=0.25)
+        exporter.add_shape(bg_comp, layer="visible_bg")
+
+    visible_edges = sec_outline_edges + ext_edges
+    if visible_edges:
+        vis_comp = bd.Compound(visible_edges)
+        all_geom.append(vis_comp)
+        exporter.add_layer("visible", line_color="black", line_weight=0.5)
+        exporter.add_shape(vis_comp, layer="visible")
+
+    vb_min_x, vb_min_y, vb_w, vb_h, inner_content = _export_svg_to_inner(exporter)
+    orig_cx = vb_min_x + vb_w / 2.0
+    orig_cy = vb_min_y + vb_h / 2.0
+
+    # Replace fill placeholder on hatch layer with the SVG hatch pattern, keeping edges crisp
+    inner_content = inner_content.replace(
+        'fill="rgb(128,128,128)"', f'fill="url(#{hatch_id})" class="section-hatch-fill"'
+    )
+    inner_content = inner_content.replace('stroke="rgb(0,0,0)"', 'stroke="var(--line-visible)"')
+    inner_content = inner_content.replace(
+        'stroke="rgb(128,128,128)"', 'stroke="var(--line-visible)"'
+    )
+
+    try:
+        combined = all_geom[0] if len(all_geom) == 1 else bd.Compound(all_geom)
+        geom_bb = combined.bounding_box()
+        exact_w = float(geom_bb.size.X)
+        exact_h = float(geom_bb.size.Y)
+    except Exception:
+        exact_w = max(0.0, vb_w - 0.35)
+        exact_h = max(0.0, vb_h - 0.35)
+
+    view_id = f"view_half_section_{int(center_x)}_{int(center_y)}"
+    transform = (
+        f"translate({center_x:.2f}, {center_y:.2f}) "
+        f"scale({scale:.4f}, {scale:.4f}) "
+        f"translate({-orig_cx:.2f}, {-orig_cy:.2f})"
+    )
+    svg_view_group = f"""
+    <!-- View: HALF SECTION ({half_key.upper()}) at ({center_x}, {center_y}) scale={scale} -->
+    <g id="{view_id}" class="sheet-view half-section-view" transform="{transform}">
+        {inner_content}
+    </g>
+    """
+
+    lbl_pos = None
+    scale_str = None
+    if view_label:
+        lbl_y = (
+            view_label_y
+            if view_label_y is not None
+            else (center_y + (exact_h * scale / 2.0) + view_label_offset_y)
+        )
+        scale_str = format_iso_scale(scale)
+        lbl_pos = (center_x, lbl_y)
+
+    orig_u, orig_v = model_origin if model_origin is not None else (orig_cx, -orig_cy)
+    view_res = SheetView(
+        view_type=ViewType.SECTION,
+        center_x=center_x,
+        center_y=center_y,
+        scale=scale,
+        width=exact_w * scale,
+        height=exact_h * scale,
+        model_origin=(orig_u, orig_v),
+        projection_origin=cutting_plane.origin,
+        proj_x=cutting_plane.x_dir,
+        proj_y=cutting_plane.y_dir,
+        orig_cx=orig_cx,
+        orig_cy=orig_cy,
+        svg_content=svg_view_group,
+        view_label=view_label,
+        view_label_pos=lbl_pos,
+        scale_label=scale_str,
+        shape=shape,
+    )
+    view_res.inner_svg_content = inner_content
+    view_res.hatch = h_mat
+    view_res.hatch_pitch = hatch_pitch
+    view_res.hatch_angle = hatch_angle
+    view_res.hatch_id = hatch_id
+    view_res.section_half = half_key
+    return _record_regen(
+        view_res,
+        project_half_section_to_view,
+        cutting_plane=cutting_plane,
+        section_half=half_key,
         view_label=view_label,
         view_label_y=view_label_y,
         view_label_offset_y=view_label_offset_y,

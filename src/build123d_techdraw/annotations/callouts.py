@@ -30,6 +30,7 @@ from build123d_techdraw.annotations.threads import (
     get_clearance_hole,
     get_thread_spec,
 )
+from build123d_techdraw.annotations.undercuts import DIN509Spec, get_din509_spec
 from build123d_techdraw.context import CURRENT_SHEET, CURRENT_VIEW
 
 if TYPE_CHECKING:
@@ -1063,12 +1064,98 @@ class ChamferCallout(LeaderNote):
                     entity = entity.resolve_entity(view.shape)
             if (
                 entity is not None
+                and isinstance(entity, bd.Face)
+                and entity.geom_type == bd.GeomType.CONE
+            ):
+                axis = entity.axis_of_rotation
+                if axis is not None:
+                    radii: list[float] = []
+                    axial_coords: list[float] = []
+                    for edge in entity.edges():
+                        if edge.geom_type == bd.GeomType.CIRCLE:
+                            radii.append(float(edge.radius))
+                            c_vec = edge.arc_center - axis.position
+                            axial_coords.append(float(c_vec.dot(axis.direction)))
+                    if len(radii) >= 2 and len(axial_coords) >= 2:
+                        dr = abs(max(radii) - min(radii))
+                        dz = abs(max(axial_coords) - min(axial_coords))
+                        if dz > 1e-4:
+                            self.width = round(dz, 2)
+                            if dr > 1e-4:
+                                self.angle_deg = round(math.degrees(math.atan2(dr, dz)), 1)
+                            self.lines = [self._format_chamfer(self.width, self.angle_deg)]
+            elif (
+                entity is not None
                 and isinstance(entity, bd.Edge)
                 and entity.geom_type == bd.GeomType.CIRCLE
             ):
                 self.width = float(entity.radius) * 0.1
                 self.lines = [self._format_chamfer(self.width, self.angle_deg)]
         super()._attach_to_view(view, resolved_target=resolved_target)
+
+
+class UndercutCallout(LeaderNote):
+    """DIN 509 relief undercut callout for turned shafts and bores (e.g. ``DIN 509 - E 0.8 × 0.3``)."""
+
+    def __init__(
+        self,
+        target: Any = None,
+        spec: str | DIN509Spec = "E 0.8x0.3",
+        roughness: str | None = None,
+        quantity: int | None = None,
+        include_standard: bool = True,
+        elbow_offset: tuple[float, float] = (15.0, -12.0),
+        leader_offset: tuple[float, float] | None = None,
+        shelf_length: float | None = None,
+        align_right: bool | None = None,
+        terminator: str = "arrow",
+        font_size: float = 2.8,
+        view: SheetView | None = None,
+        *,
+        anchor: Any = None,
+    ):
+        self.raw_spec = spec
+        self.din509_spec: DIN509Spec | None = None
+        if isinstance(spec, DIN509Spec):
+            self.din509_spec = spec
+            self.spec_text = spec.designation if include_standard else spec.short_code
+        else:
+            try:
+                parsed = get_din509_spec(spec)
+            except ValueError:
+                self.spec_text = str(spec).strip()
+            else:
+                self.din509_spec = parsed
+                self.spec_text = parsed.designation if include_standard else parsed.short_code
+
+        self.roughness = roughness.strip() if roughness else None
+        self.quantity = quantity
+        self.include_standard = include_standard
+
+        callout_text = self._format_callout()
+        eff_shelf = (
+            float(shelf_length)
+            if shelf_length is not None
+            else max(24.0, len(callout_text) * font_size * 0.62 + 4.0)
+        )
+        effective_target = anchor if target is None and anchor is not None else target
+
+        super().__init__(
+            target=effective_target,
+            lines=[callout_text],
+            elbow_offset=elbow_offset,
+            leader_offset=leader_offset,
+            shelf_length=eff_shelf,
+            align_right=align_right,
+            terminator=terminator,
+            font_size=font_size,
+            view=view,
+        )
+
+    def _format_callout(self) -> str:
+        qty_prefix = f"{self.quantity}x " if (self.quantity and self.quantity > 1) else ""
+        rough_suffix = f" - {self.roughness}" if self.roughness else ""
+        return f"{qty_prefix}{self.spec_text}{rough_suffix}"
 
 
 class WeldType(Enum):
