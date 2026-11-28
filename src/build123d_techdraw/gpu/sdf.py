@@ -407,7 +407,11 @@ def _mark_mask_bbox(
 
 
 def _sheet_title_block_bbox(sheet: DrawingSheet) -> BBox2D | None:
-    """Return the conservative union of linter and rendered ISO 7200 title block bounds."""
+    """Return the conservative union of linter and rendered title block bounds."""
+    if sheet.template is not None:
+        if not sheet.show_title_block and sheet.template.mode.value != "sheet":
+            return None
+        return sheet.template.title_block_bbox(sheet)
     if not sheet.show_title_block:
         return None
     from build123d_techdraw.layout.linter import get_title_block_bbox
@@ -436,7 +440,14 @@ def _sheet_title_block_bbox(sheet: DrawingSheet) -> BBox2D | None:
 
 def _sheet_revision_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
     """Return the top-right revision table bounding box when enabled."""
-    if not (sheet.show_title_block and sheet.revision_rows):
+    if sheet.template is not None and sheet.template.mode.value == "sheet":
+        show_rev = sheet.template.show_revision_table
+        if not (
+            sheet.revision_rows
+            and ((show_rev is True) or (show_rev is None and not sheet._revision_placeholder))
+        ):
+            return None
+    elif not (sheet.show_title_block and sheet.revision_rows):
         return None
     width = 110.0
     total_h = 5.0 + len(sheet.revision_rows) * 5.0
@@ -455,6 +466,9 @@ def _sheet_bom_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
     if sheet.bom_position == "top_right":
         rev_h = 10.0 if sheet.revision_rows else 0.0
         top_y = sheet.top_margin + rev_h + 2.0
+    elif sheet.template is not None:
+        tb_y = sheet.template.title_block_bbox(sheet)[1]
+        top_y = tb_y - bom_h - 1.0
     else:
         extra = sheet.title_info.extra_fields
         extra_rows = (len(extra) + min(3, len(extra)) - 1) // min(3, len(extra)) if extra else 0

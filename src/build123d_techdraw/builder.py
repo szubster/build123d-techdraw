@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import types
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from build123d_techdraw.context import CURRENT_SHEET, CURRENT_VIEW
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.scale import calculate_auto_scale, find_closest_iso_scale
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
+from build123d_techdraw.core.template import SheetTemplate
 from build123d_techdraw.core.title_block import BOMItem
 from build123d_techdraw.core.view import (
     AlignSpec,
@@ -57,7 +59,7 @@ class BuildDrawing(DrawingSheet):
 
     def __init__(
         self,
-        sheet_size: SheetSize | str = SheetSize.A3_LANDSCAPE,
+        sheet_size: SheetSize | str | tuple[float, float] | None = None,
         custom_size: tuple[float, float] | None = None,
         title: str | None = None,
         drawing_number: str | None = None,
@@ -72,6 +74,7 @@ class BuildDrawing(DrawingSheet):
         fields: dict[str, str] | None = None,
         left_margin: float = 15.0,
         margin: float = 8.0,
+        template: SheetTemplate | str | os.PathLike[str] | None = None,
         **kwargs: Any,
     ):
         style = kwargs.pop("style", "iso")
@@ -91,6 +94,7 @@ class BuildDrawing(DrawingSheet):
             show_grid=show_grid,
             show_notes=show_notes,
             borderless=borderless,
+            template=template,
         )
         effective_title = title or drawing_title
         effective_dwg_no = drawing_number or drawing_no
@@ -1095,6 +1099,7 @@ class TitleBlock(SheetDirective):
     units: str | None = None
     third_angle: bool | None = None
     fields: dict[str, str] | None = None
+    template: SheetTemplate | str | os.PathLike[str] | None = None
 
     def __post_init__(self) -> None:
         ctx = CURRENT_SHEET.get()
@@ -1102,6 +1107,8 @@ class TitleBlock(SheetDirective):
             self._apply_to_sheet(ctx)
 
     def _apply_to_sheet(self, sheet: DrawingSheet) -> None:
+        if self.template is not None:
+            sheet.set_template(self.template)
         sheet.set_title_block(
             title=self.title,
             drawing_number=self.drawing_number,

@@ -35,6 +35,7 @@ EXPECTED_CPU_PREFIXES = [
     "interactive_3d_blueprint",
     "sdf_smart_layout",
     "sheet_metal_bracket",
+    "custom_title_block_template",
 ]
 
 EXPECTED_STANDALONE_PNGS = [
@@ -67,7 +68,7 @@ def test_all_examples_registered_in_generate_all() -> None:
     generate_all_src = (EXAMPLES_DIR / "generate_all.py").read_text(encoding="utf-8")
     non_drawing_scripts = {"generate_all.py", "benchmark_performance.py"}
     scripts = sorted(p.stem for p in EXAMPLES_DIR.glob("*.py") if p.name not in non_drawing_scripts)
-    assert len(scripts) == 14
+    assert len(scripts) == 15
     for script in scripts:
         assert f"from {script} import" in generate_all_src, (
             f"Example script '{script}.py' is not imported in examples/generate_all.py"

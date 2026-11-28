@@ -19,6 +19,12 @@
         - BOMItem
         - RevisionEntry
 
+::: build123d_techdraw.core.template
+    options:
+      members:
+        - SheetTemplate
+        - TemplateMode
+
 ::: build123d_techdraw.core.part_info
     options:
       members:

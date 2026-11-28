@@ -16,6 +16,7 @@ This directory contains standalone, runnable examples demonstrating the capabili
 | [`advanced_views.py`](advanced_views.py) | `SectionView` with `SectionCuttingLine`, magnified `DetailView` with `ChamferCallout`, `AuxiliaryView` on an inclined face, and `add_break` zigzag break view. | [SVG (Dark)](output/advanced_views.svg), [SVG (White)](output/advanced_views_white.svg), [PDF](output/advanced_views.pdf), [DXF](output/advanced_views.dxf) |
 | [`precision_flange.py`](precision_flange.py) | CAD feature recognition (`recognize_holes`, `recognize_bolt_circles`), `BoltCircle`, `DiameterDimension`, `RadialDimension`, `AngularDimension`, `OrdinateDimensionSet`, `ThreadCallout`, `HoleCallout`, `SurfaceFinishSymbol`, `LeaderNote`, and `run_sheet_lint`. | [SVG (Dark)](output/precision_flange.svg), [SVG (White)](output/precision_flange_white.svg), [PDF](output/precision_flange.pdf), [DXF](output/precision_flange.dxf) |
 | [`turned_shaft.py`](turned_shaft.py) | Turned & Shaft Component Mode (`TurnedPartLayout`, `HalfSectionView`, `HalfDiameterDimension`, automated `ChamferCallout`, and DIN 509 `UndercutCallout`). | [SVG (Dark)](output/turned_shaft.svg), [SVG (White)](output/turned_shaft_white.svg), [PDF](output/turned_shaft.pdf), [DXF](output/turned_shaft.dxf) |
+| [`custom_title_block_template.py`](custom_title_block_template.py) | Custom Corporate Title Block & Template Engine (`SheetTemplate.from_svg`, branded SVG frame, dynamic `${...}` placeholders, and projection symbol slot). | [SVG (Dark)](output/custom_title_block_template.svg), [SVG (White)](output/custom_title_block_template_white.svg), [PDF](output/custom_title_block_template.pdf), [DXF](output/custom_title_block_template.dxf) |
 | [`welded_frame_booklet.py`](welded_frame_booklet.py) | Multi-page `DrawingBooklet` with PDF bookmarks, ISO 2553 `WeldingSymbol`, `StepBadge`, `Table`, `Card`, `ChainDimensionGroup`, and `BaselineDimensionGroup`. | [SVG (Dark)](output/welded_frame_booklet.svg), [SVG (White)](output/welded_frame_booklet_white.svg), [PDF](output/welded_frame_booklet.pdf), [DXF](output/welded_frame_booklet.dxf) |
 | [`shaded_technical_views.py`](shaded_technical_views.py) | WebGPU-shaded technical illustration views (`GOOCH`, `BLUEPRINT_SHADED`, `SHADED_WITH_EDGES` + `color_by_part`, `XRAY`, `ssao=True`) composited under exact vector edges, plus standalone PNG renders. | [SVG (Dark)](output/shaded_technical_views.svg), [SVG (White)](output/shaded_technical_views_white.svg), [PDF](output/shaded_technical_views.pdf), [Gooch PNG](output/shaded_gooch.png), [Blueprint PNG](output/shaded_blueprint.png), [BOM PNG](output/shaded_bom_colors.png), [X-Ray PNG](output/shaded_xray.png) |
 | [`gpu_hlr_assembly.py`](gpu_hlr_assembly.py) | Finned gearbox assembly (>300 B-Rep faces) projected with WebGPU Visibility-Buffer HLR (`hlr="gpu"`) into crisp vector SVG/PDF/DXF with automated BOM and Exact-vs-GPU benchmark. | [SVG (Dark)](output/gpu_hlr_assembly.svg), [SVG (White)](output/gpu_hlr_assembly_white.svg), [PDF](output/gpu_hlr_assembly.pdf), [DXF](output/gpu_hlr_assembly.dxf) |
@@ -45,6 +46,7 @@ uv run python examples/builder_mode_bracket.py
 uv run python examples/advanced_views.py
 uv run python examples/precision_flange.py
 uv run python examples/turned_shaft.py
+uv run python examples/custom_title_block_template.py
 uv run python examples/welded_frame_booklet.py
 uv run python examples/shaded_technical_views.py
 uv run python examples/gpu_hlr_assembly.py
@@ -95,3 +97,6 @@ All outputs are written to the `examples/output/` directory.
 
 ### 12. Sheet Metal Flat Pattern, Bend Schedule & Punch Tooling
 ![Sheet Metal Bracket](output/sheet_metal_bracket.svg)
+
+### 13. Custom Corporate Title Block & Template Engine
+![Custom Corporate Title Block Template](output/custom_title_block_template.svg)

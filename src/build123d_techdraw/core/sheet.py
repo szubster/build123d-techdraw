@@ -55,6 +55,7 @@ from build123d_techdraw.annotations.tables import RawSVG, Table
 from build123d_techdraw.annotations.threads import CosmeticThread
 from build123d_techdraw.context import CURRENT_SHEET
 from build123d_techdraw.core.directive import SheetDirective
+from build123d_techdraw.core.template import SheetTemplate, TemplateMode
 from build123d_techdraw.core.title_block import (
     BOMItem,
     RevisionEntry,
@@ -153,7 +154,7 @@ class DrawingSheet:
 
     def __init__(
         self,
-        sheet_size: SheetSize | str | tuple[float, float] = SheetSize.A3_LANDSCAPE,
+        sheet_size: SheetSize | str | tuple[float, float] | None = None,
         custom_size: tuple[float, float] | None = None,
         title_info: TitleBlockInfo | None = None,
         left_margin: float = 15.0,
@@ -164,8 +165,25 @@ class DrawingSheet:
         show_grid: bool = True,
         show_notes: bool = True,
         borderless: bool = False,
+        template: SheetTemplate | str | os.PathLike[str] | None = None,
     ):
-        if (
+        resolved_template: SheetTemplate | None
+        if template is None:
+            resolved_template = None
+        elif isinstance(template, SheetTemplate):
+            resolved_template = template
+        else:
+            resolved_template = SheetTemplate.from_file(template)
+
+        if sheet_size is None:
+            if (
+                custom_size is None
+                and resolved_template is not None
+                and resolved_template.mode is TemplateMode.SHEET
+            ):
+                custom_size = (resolved_template.width_mm, resolved_template.height_mm)
+            resolved_size = SheetSize.A3_LANDSCAPE
+        elif (
             custom_size is None
             and isinstance(sheet_size, (tuple, list))
             and not isinstance(sheet_size, SheetSize)
@@ -201,6 +219,10 @@ class DrawingSheet:
         self.top_margin = margin
         self.bottom_margin = margin
 
+        self.template: SheetTemplate | None = None
+        if resolved_template is not None:
+            self.set_template(resolved_template, adopt_size=False)
+
         self.title_info: TitleBlockInfo = title_info or TitleBlockInfo(
             drawing_title="COMPONENT DRAWING",
             drawing_no="DWG-001",
@@ -229,6 +251,38 @@ class DrawingSheet:
         self.custom_svg_elements: list[str] = []
         self.annotations: list[Annotation] = []
         self._ctx_token: Any = None
+
+    @classmethod
+    def from_template(
+        cls,
+        template: SheetTemplate | str | os.PathLike[str],
+        **kwargs: Any,
+    ) -> Self:
+        """Create a ``DrawingSheet`` initialized with a custom SVG or DXF template."""
+        tpl = template if isinstance(template, SheetTemplate) else SheetTemplate.from_file(template)
+        return cls(template=tpl, **kwargs)
+
+    def set_template(
+        self,
+        template: SheetTemplate | str | os.PathLike[str] | None,
+        *,
+        adopt_size: bool = False,
+    ) -> Self:
+        """Attach or clear a custom corporate ``SheetTemplate`` on this sheet."""
+        if template is None:
+            self.template = None
+            return self
+        tpl = template if isinstance(template, SheetTemplate) else SheetTemplate.from_file(template)
+        self.template = tpl
+        if tpl.mode is TemplateMode.SHEET:
+            if adopt_size:
+                self.width_mm = tpl.width_mm
+                self.height_mm = tpl.height_mm
+            if tpl.margins is not None:
+                self.left_margin, self.right_margin, self.top_margin, self.bottom_margin = (
+                    tpl.margins
+                )
+        return self
 
     def __enter__(self) -> Self:
         self._ctx_token = CURRENT_SHEET.set(self)
@@ -984,18 +1038,26 @@ class DrawingSheet:
             round(self.width_mm - self.right_margin, 2),
             round(self.height_mm - self.bottom_margin, 2),
         ]
-        tb_w = 180.0
-        tb_h = 36.0
-        tb_bounds = (
-            [
-                round(self.width_mm - self.right_margin - tb_w, 2),
-                round(self.height_mm - self.bottom_margin - tb_h, 2),
-                round(self.width_mm - self.right_margin, 2),
-                round(self.height_mm - self.bottom_margin, 2),
-            ]
-            if self.show_title_block
-            else [0.0, 0.0, 0.0, 0.0]
-        )
+        if self.template is not None:
+            tb_bb = self.template.title_block_bbox(self)
+            tb_bounds = (
+                [round(tb_bb[0], 2), round(tb_bb[1], 2), round(tb_bb[2], 2), round(tb_bb[3], 2)]
+                if (self.show_title_block or self.template.mode is TemplateMode.SHEET)
+                else [0.0, 0.0, 0.0, 0.0]
+            )
+        else:
+            tb_w = 180.0
+            tb_h = 36.0
+            tb_bounds = (
+                [
+                    round(self.width_mm - self.right_margin - tb_w, 2),
+                    round(self.height_mm - self.bottom_margin - tb_h, 2),
+                    round(self.width_mm - self.right_margin, 2),
+                    round(self.height_mm - self.bottom_margin, 2),
+                ]
+                if self.show_title_block
+                else [0.0, 0.0, 0.0, 0.0]
+            )
 
         views_info = []
         for v in self.views:
@@ -1531,6 +1593,10 @@ class DrawingSheet:
         if self.bom_position == "top_right":
             rev_h = 10.0 if self.revision_rows else 0.0
             bom_top_y = self.top_margin + rev_h + 2.0
+        elif self.template is not None:
+            tb_y = self.template.title_block_bbox(self)[1]
+            bom_h = 5.5 + len(self.bom_items) * 5.2
+            bom_top_y = tb_y - bom_h - 1.0
         else:
             extra_fields = self.title_info.extra_fields
             extra_rows = (
@@ -1542,23 +1608,65 @@ class DrawingSheet:
             bom_h = 5.5 + len(self.bom_items) * 5.2
             bom_top_y = tb_y - bom_h - 1.0
 
-        border_svg = self.render_border_and_grid() if (self.show_border or self.show_grid) else ""
-        tb_svg = (
-            render_title_block_svg(self.title_info, w, h, self.right_margin, self.bottom_margin)
-            if self.show_title_block and self.title_info
-            else ""
-        )
-        rev_svg = (
-            render_revision_table_svg(self.revision_rows, w, self.right_margin, self.top_margin)
-            if self.show_title_block and self.revision_rows
-            else ""
-        )
+        template_defs = ""
+        if self.template is None:
+            border_svg = (
+                self.render_border_and_grid() if (self.show_border or self.show_grid) else ""
+            )
+            tb_svg = (
+                render_title_block_svg(self.title_info, w, h, self.right_margin, self.bottom_margin)
+                if self.show_title_block and self.title_info
+                else ""
+            )
+            rev_svg = (
+                render_revision_table_svg(self.revision_rows, w, self.right_margin, self.top_margin)
+                if self.show_title_block and self.revision_rows
+                else ""
+            )
+        else:
+            should_render_tpl = self.template.mode is TemplateMode.SHEET or self.show_title_block
+            template_defs, template_body = (
+                self.template.render_parts(self) if should_render_tpl else ("", "")
+            )
+            if self.template.mode is TemplateMode.SHEET:
+                bg_rect = f'<rect x="0" y="0" width="{w}" height="{h}" class="sheet-bg"/>'
+                grid_rect = (
+                    f'\n        <rect x="0" y="0" width="{w}" height="{h}" class="blueprint-grid" fill="url(#techGrid)"/>'
+                    if self.show_grid
+                    else ""
+                )
+                border_svg = f"{bg_rect}{grid_rect}\n        {template_body}"
+                tb_svg = ""
+                show_rev = self.template.show_revision_table
+                include_rev = bool(self.revision_rows) and (
+                    (show_rev is True) or (show_rev is None and not self._revision_placeholder)
+                )
+                rev_svg = (
+                    render_revision_table_svg(
+                        self.revision_rows, w, self.right_margin, self.top_margin
+                    )
+                    if include_rev
+                    else ""
+                )
+            else:
+                border_svg = (
+                    self.render_border_and_grid() if (self.show_border or self.show_grid) else ""
+                )
+                tb_svg = template_body if self.show_title_block else ""
+                rev_svg = (
+                    render_revision_table_svg(
+                        self.revision_rows, w, self.right_margin, self.top_margin
+                    )
+                    if self.show_title_block and self.revision_rows
+                    else ""
+                )
         bom_svg = (
             render_bom_table_svg(self.bom_items, w, self.right_margin, bom_top_y)
             if self.bom_items
             else ""
         )
         notes_svg = self.render_notes() if self.show_notes else ""
+        extra_defs = f"\n    {template_defs}" if template_defs else ""
 
         has_shaded = any(v.style is not ViewStyle.WIREFRAME for v in self.views)
         has_sheet_metal = any(
@@ -1582,7 +1690,7 @@ class DrawingSheet:
       <path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid-color)" stroke-width="0.15"/>
       <circle cx="0" cy="0" r="0.3" fill="var(--grid-color)"/>
     </pattern>
-    {self.render_hatch_defs()}
+    {self.render_hatch_defs()}{extra_defs}
   </defs>
 
   {border_svg}

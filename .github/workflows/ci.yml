@@ -80,6 +80,7 @@ jobs:
             examples/output/welded_frame_booklet*.svg \
             examples/output/interactive_3d_blueprint*.svg \
             examples/output/sdf_smart_layout*.svg \
+            examples/output/custom_title_block_template*.svg \
             docs/assets/examples/quickstart_enclosure*.svg \
             docs/assets/examples/assembly_drawing*.svg \
             docs/assets/examples/stepped_bracket*.svg \
@@ -89,7 +90,8 @@ jobs:
             docs/assets/examples/precision_flange*.svg \
             docs/assets/examples/welded_frame_booklet*.svg \
             docs/assets/examples/interactive_3d_blueprint*.svg \
-            docs/assets/examples/sdf_smart_layout*.svg
+            docs/assets/examples/sdf_smart_layout*.svg \
+            docs/assets/examples/custom_title_block_template*.svg
       - name: Verify GPU example raster outputs with perceptual SSIM tolerance (Lavapipe)
         env:
           WGPU_BACKEND_TYPE: Vulkan
