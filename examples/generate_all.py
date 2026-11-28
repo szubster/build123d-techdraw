@@ -30,6 +30,7 @@ DETERMINISTIC_SVG_PREFIXES: tuple[str, ...] = (
     "builder_mode_bracket",
     "advanced_views",
     "precision_flange",
+    "turned_shaft",
     "welded_frame_booklet",
     "interactive_3d_blueprint",
     "sdf_smart_layout",
