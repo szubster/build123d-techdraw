@@ -28,7 +28,9 @@ class LintIssue:
 
 
 def get_title_block_bbox(sheet: DrawingSheet) -> tuple[float, float, float, float]:
-    """Return the ISO 7200 title block exclusion bounding box (min_x, min_y, max_x, max_y)."""
+    """Return the title block exclusion bounding box (min_x, min_y, max_x, max_y)."""
+    if sheet.template is not None:
+        return sheet.template.title_block_bbox(sheet)
     tb_w = 180.0
     tb_h = 36.0 + (
         len(sheet.title_info.extra_fields) * 3.5 if sheet.title_info.extra_fields else 0.0
@@ -54,6 +56,18 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
 
     # 1. Title Block Exclusion Zone
     tb_bbox = get_title_block_bbox(sheet)
+
+    if sheet.template is not None and sheet.template.missing_placeholder == "keep":
+        for missing_key in sheet.template.missing_fields(sheet.title_info, sheet=sheet):
+            issues.append(
+                LintIssue(
+                    code="UNBOUND_TEMPLATE_PLACEHOLDER",
+                    severity="WARNING",
+                    message=f"Template placeholder '${{{missing_key}}}' has no bound value.",
+                    element=None,
+                    bbox=tb_bbox,
+                )
+            )
 
     # Check views for title block collision
     for v in sheet.views:

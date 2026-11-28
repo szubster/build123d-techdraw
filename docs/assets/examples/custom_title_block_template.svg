@@ -1,0 +1,467 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 420.0 297.0"
+     width="420.0mm"
+     height="297.0mm"
+     class="theme-dark-blueprint"
+     id="sheet_AMX-402-01">
+  <defs>
+    <style type="text/css">
+      
+    :root, .theme-dark-blueprint {
+        --bg-color: #0B192C;
+        --grid-color: #38BDF812;
+        --border-main: #38BDF8;
+        --border-sub: #1E3A5F;
+        --title-bg: #0F172AE6;
+        --title-border: #38BDF8;
+        --text-main: #F8FAFC;
+        --text-muted: #94A3B8;
+        --text-accent: #38BDF8;
+        --line-visible: #FFFFFF;
+        --line-hidden: #475569;
+        --line-center: #38BDF8;
+        --line-section: #F43F5E;
+        --hatch-color: #0284C7;
+        --dim-color: #38BDF8;
+        --dim-text: #38BDF8;
+        --balloon-bg: #0F172A;
+        --balloon-border: #F43F5E;
+        --balloon-text: #FFFFFF;
+        --table-header-bg: #1E293B;
+        --table-row-alt: #1E293B99;
+    }
+    .theme-iso-white {
+        --bg-color: #FFFFFF;
+        --grid-color: #00000008;
+        --border-main: #0F172A;
+        --border-sub: #CBD5E1;
+        --title-bg: #F8FAFC;
+        --title-border: #0F172A;
+        --text-main: #0F172A;
+        --text-muted: #475569;
+        --text-accent: #0284C7;
+        --line-visible: #000000;
+        --line-hidden: #94A3B8;
+        --line-center: #2563EB;
+        --line-section: #DC2626;
+        --hatch-color: #64748B;
+        --dim-color: #DC2626;
+        --dim-text: #DC2626;
+        --balloon-bg: #FFFFFF;
+        --balloon-border: #DC2626;
+        --balloon-text: #0F172A;
+        --table-header-bg: #E2E8F0;
+        --table-row-alt: #F1F5F9;
+    }
+    svg {
+        font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Liberation Sans', sans-serif;
+        background-color: var(--bg-color);
+    }
+    .sheet-bg { fill: var(--bg-color); }
+    .border-main { stroke: var(--border-main); fill: none; }
+    .border-sub { stroke: var(--border-sub); fill: none; }
+    .title-bg { fill: var(--title-bg); stroke: var(--border-main); }
+    .panel-bg { fill: var(--title-bg); stroke: var(--border-main); }
+    .panel-stroke { stroke: var(--border-main); fill: none; }
+    .panel-sub { stroke: var(--border-sub); fill: none; }
+    .panel-text { fill: var(--text-main); }
+    .panel-muted { fill: var(--text-muted); }
+    .accent-text { fill: var(--text-accent); font-weight: 700; }
+    .table-header-bg { fill: var(--table-header-bg); }
+    .table-row-alt { fill: var(--table-row-alt); }
+    .zone-text { fill: var(--text-muted); font-size: 2.8px; font-weight: bold; text-anchor: middle; }
+    .tb-field-label { fill: var(--text-muted); font-size: 2.1px; font-weight: 600; letter-spacing: 0.2px; }
+    .tb-field-val-sm { fill: var(--text-main); font-size: 2.6px; font-weight: 500; }
+    .tb-field-val-bold { fill: var(--text-main); font-size: 3.4px; font-weight: 700; }
+    .tb-title { fill: var(--text-accent); font-size: 3.0px; font-weight: 700; letter-spacing: 0.2px; }
+    .notes-text { fill: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 2.4px; }
+    .view-title { fill: var(--text-main); letter-spacing: 0.5px; }
+    .view-scale { fill: var(--text-muted); }
+    .line-visible, #layer_visible, #layer_visible * { stroke: var(--line-visible); stroke-dasharray: none; fill: none; }
+    .line-hidden, #layer_hidden, #layer_hidden * { stroke: var(--line-hidden); stroke-dasharray: 2.0, 1.2; fill: none; }
+    .line-center { stroke: var(--line-center); fill: none; }
+    .line-thread { stroke: var(--line-visible); stroke-width: 0.25px; fill: none; }
+    .line-thread-dashed { stroke: var(--line-visible); stroke-width: 0.25px; stroke-dasharray: 2.0, 1.2; fill: none; }
+    .line-section-thick { stroke: var(--line-section); fill: none; }
+    .section-arrow-head { fill: var(--line-section); }
+    .section-label-text { fill: var(--line-section); }
+    .dim-line { stroke: var(--dim-color); fill: none; }
+    .dim-arrow { fill: var(--dim-color); }
+    .dim-text { fill: var(--dim-text); font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+    .leader-dot { fill: var(--dim-color); }
+    .leader-text { fill: var(--text-main); font-family: 'JetBrains Mono', monospace; font-size: 2.7px; font-weight: 500; }
+    .balloon-dot { fill: var(--balloon-border); }
+    .balloon-leader { stroke: var(--balloon-border); fill: none; }
+    .balloon-circle { fill: var(--balloon-bg); stroke: var(--balloon-border); }
+    .balloon-text { fill: var(--balloon-text); }
+    .theme-iso-white .blueprint-grid { display: none; }
+    .theme-iso-white .line-visible, .theme-iso-white #layer_visible, .theme-iso-white #layer_visible * { stroke: #000000; stroke-width: 0.5px; }
+    .theme-iso-white .line-hidden, .theme-iso-white #layer_hidden, .theme-iso-white #layer_hidden * { stroke: #64748B; stroke-width: 0.25px; stroke-dasharray: 2.0, 1.2; }
+    .theme-iso-white .line-center { stroke: #0F172A; stroke-width: 0.25px; stroke-dasharray: 8.0, 1.5, 1.5, 1.5; }
+    .theme-iso-white .line-thread { stroke: #000000; stroke-width: 0.25px; fill: none; }
+    .theme-iso-white .line-thread-dashed { stroke: #000000; stroke-width: 0.25px; stroke-dasharray: 2.0, 1.2; fill: none; }
+    .theme-iso-white .dim-line { stroke: #000000; stroke-width: 0.25px; }
+    .theme-iso-white .dim-arrow { fill: #000000; }
+    .theme-iso-white .dim-text { fill: #000000; }
+    
+    </style>
+    <pattern id="techGrid" width="10" height="10" patternUnits="userSpaceOnUse">
+      <path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid-color)" stroke-width="0.15"/>
+      <circle cx="0" cy="0" r="0.3" fill="var(--grid-color)"/>
+    </pattern>
+    <pattern id="sectionHatch" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_steel" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_aluminum" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+      <line x1="1.2" y1="0" x2="1.2" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_brass" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+      <line x1="2" y1="0" x2="2" y2="4" stroke="var(--hatch-color)" stroke-width="0.35" stroke-dasharray="1.5,1.5"/>
+    </pattern>
+    <pattern id="hatch_plastic" width="4" height="4" patternTransform="rotate(60 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+      <line x1="0" y1="0" x2="4" y2="0" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_rubber" width="4" height="4" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="0" cy="0" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="4" cy="0" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="0" cy="4" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="4" cy="4" r="0.45" fill="var(--hatch-color)"/>
+    </pattern>
+    <linearGradient id="tpl_69a2a6bd_corpLogoGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+  
+  </defs>
+
+  <rect x="0" y="0" width="420.0" height="297.0" class="sheet-bg"/>
+        <rect x="0" y="0" width="420.0" height="297.0" class="blueprint-grid" fill="url(#techGrid)"/>
+        <g class="template-sheet tpl-scope-69a2a6bd" transform="translate(0.0000, 0.0000)">
+  <rect x="2" y="2" width="416" height="293" fill="none" stroke="var(--border-sub)" stroke-width="0.25" class="template-border" />
+  <rect x="15" y="8" width="397" height="281" fill="none" stroke="var(--border-main)" stroke-width="0.7" class="template-border" />
+
+  
+  <line x1="213.5" y1="0" x2="213.5" y2="8" stroke="var(--border-main)" stroke-width="0.6" class="template-border" />
+  <line x1="213.5" y1="289" x2="213.5" y2="297" stroke="var(--border-main)" stroke-width="0.6" class="template-border" />
+  <line x1="0" y1="148.5" x2="15" y2="148.5" stroke="var(--border-main)" stroke-width="0.6" class="template-border" />
+  <line x1="412" y1="148.5" x2="420" y2="148.5" stroke="var(--border-main)" stroke-width="0.6" class="template-border" />
+
+  
+  <g id="tpl_69a2a6bd_corporate_title_block" data-techdraw="title_block" transform="translate(242, 247)" class="template-title-block">
+    <rect x="0" y="0" width="170" height="42" fill="var(--title-bg)" stroke="var(--border-main)" stroke-width="0.65" class="template-title-block" />
+
+    
+    <line x1="34" y1="0" x2="34" y2="42" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="68" y1="33" x2="68" y2="42" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="78" y1="24" x2="78" y2="33" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="100" y1="33" x2="100" y2="42" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="115" y1="0" x2="115" y2="10" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="118" y1="24" x2="118" y2="33" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="132" y1="33" x2="132" y2="42" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="134" y1="10" x2="134" y2="24" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="144" y1="24" x2="144" y2="33" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="152" y1="0" x2="152" y2="10" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+
+    
+    <line x1="34" y1="10" x2="170" y2="10" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="34" y1="24" x2="170" y2="24" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+    <line x1="34" y1="33" x2="170" y2="33" stroke="var(--border-sub)" stroke-width="0.3" class="template-title-block" />
+
+    
+    <polygon points="17,5 28,11.5 28,24.5 17,31 6,24.5 6,11.5" fill="url(#tpl_69a2a6bd_corpLogoGrad)" stroke="none" class="template-title-block" />
+    <polygon points="17,10.5 23,14 23,22 17,25.5 11,22 11,14" fill="var(--text-main)" stroke="none" class="template-title-block" />
+    <circle cx="17" cy="18" r="2.8" fill="#F43F5E" stroke="none" class="template-title-block" />
+    <text x="17" y="38.5" font-size="2.5" font-weight="bold" text-anchor="middle" fill="#0284C7" class="template-title-block">APEX MOTION</text>
+
+    
+    <text x="36.5" y="3.3" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">PROJECT</text>
+    <text x="36.5" y="7.8" font-size="2.7" font-weight="bold" fill="var(--text-main)" class="template-title-block">ACTUATOR SERIES X4</text>
+
+    <text x="117.5" y="3.3" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">DRAWING NO.</text>
+    <text x="117.5" y="7.8" font-size="3.1" font-weight="bold" fill="var(--text-main)" class="template-title-block">AMX-402-01</text>
+
+    <text x="161" y="3.3" font-size="2.0" font-weight="bold" text-anchor="middle" fill="var(--text-muted)" class="template-title-block">REV</text>
+    <text x="161" y="7.8" font-size="3.1" font-weight="bold" text-anchor="middle" fill="#F43F5E" class="template-title-block">C</text>
+
+    
+    <text x="36.5" y="13.5" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">TITLE</text>
+    <text x="36.5" y="19.5" font-size="3.4" font-weight="bold" fill="#0284C7" class="template-title-block">SERVO ACTUATOR FLANGE</text>
+
+    <text x="152" y="13.3" font-size="1.9" font-weight="bold" text-anchor="middle" fill="var(--text-muted)" class="template-title-block">PROJECTION</text>
+    <g class="projection-symbol" transform="translate(153.28, 18.70) scale(0.4250)"><polygon points="0,-7 8,-4 8,4 0,7" fill="none" class="line-visible" stroke-width="0.35" /><circle cx="-8" cy="0" r="4" fill="none" class="line-visible" stroke-width="0.35" /><circle cx="-8" cy="0" r="7" fill="none" class="line-visible" stroke-width="0.35" /><line x1="-18" y1="0" x2="12" y2="0" class="line-center" stroke-dasharray="8,1.5,1.5,1.5" stroke-width="0.25" /><line x1="-8" y1="-9" x2="-8" y2="9" class="line-center" stroke-dasharray="8,1.5,1.5,1.5" stroke-width="0.25" /></g><text x="36.5" y="27.3" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">MATERIAL</text>
+    <text x="36.5" y="31.2" font-size="2.5" fill="var(--text-main)" class="template-title-block">AL 7075-T651</text>
+
+    <text x="80.5" y="27.3" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">FINISH</text>
+    <text x="80.5" y="31.2" font-size="2.4" fill="var(--text-main)" class="template-title-block">HARD ANODIZE</text>
+
+    <text x="120.5" y="27.3" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">SCALE</text>
+    <text x="120.5" y="31.2" font-size="2.6" font-weight="bold" fill="var(--text-main)" class="template-title-block">1:1</text>
+
+    <text x="146.5" y="27.3" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">SHEET</text>
+    <text x="146.5" y="31.2" font-size="2.5" fill="var(--text-main)" class="template-title-block">1 OF 1</text>
+
+    
+    <text x="36.5" y="36.2" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">DRAWN BY</text>
+    <text x="36.5" y="40.2" font-size="2.4" fill="var(--text-main)" class="template-title-block">T. SZUBA</text>
+
+    <text x="70.5" y="36.2" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">CHECKED</text>
+    <text x="70.5" y="40.2" font-size="2.4" fill="var(--text-main)" class="template-title-block">M. KOWALSKI</text>
+
+    <text x="102.5" y="36.2" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">DATE</text>
+    <text x="102.5" y="40.2" font-size="2.4" fill="var(--text-main)" class="template-title-block">2026-11-28</text>
+
+    <text x="134.5" y="36.2" font-size="2.0" font-weight="bold" fill="var(--text-muted)" class="template-title-block">ERP PART ID</text>
+    <text x="134.5" y="40.2" font-size="2.4" font-weight="bold" fill="var(--text-main)" class="template-title-block">104-8821-03</text>
+  </g>
+</g>
+  
+  
+  
+  
+        <g class="sheet-notes" transform="translate(20.00, 259.00)">
+            <text x="0" y="0" class="tb-field-label" font-weight="bold">GENERAL NOTES:</text><text x="0" y="4.50" class="notes-text">1. ALL DIMENSIONS IN MILLIMETERS (mm).</text><text x="0" y="8.70" class="notes-text">2. GENERAL TOLERANCES ACCORDING TO ISO 2768-mK.</text><text x="0" y="12.90" class="notes-text">3. BREAK ALL SHARP EDGES 0.3 x 45°.</text><text x="0" y="17.10" class="notes-text">4. PROTECT PILOT BORE DURING ANODIZING.</text>
+        </g>
+        
+
+  <g class="drawing-views">
+    
+    <!-- View: FRONT at (260.4936172678202, 76.5) scale=1.0 -->
+    <g id="view_front_260_76" class="sheet-view" transform="translate(260.49, 76.50) scale(1.0000, 1.0000) translate(-0.00, 4.77)">
+        <g transform="scale(1,-1)" stroke-linecap="round">
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.35" id="layer_visible" class="line-visible">
+      <line x1="-50.0" y1="-10.228722" x2="-50.0" y2="1.771278" />
+      <path d="M -40.0,-10.228722 L -41.119645,-10.228722 L -42.225209,-10.228722 L -43.302791,-10.228722 L -44.338837,-10.228722 L -45.320321,-10.228722 L -46.234898,-10.228722 L -47.071068,-10.228722 L -47.818315,-10.228722 L -48.467242,-10.228722 L -49.009689,-10.228722 L -49.438833,-10.228722 L -49.749279,-10.228722 L -49.937122,-10.228722 L -50.0,-10.228722" />
+      <path d="M -40.0,1.771278 L -41.119645,1.771278 L -42.225209,1.771278 L -43.302791,1.771278 L -44.338837,1.771278 L -45.320321,1.771278 L -46.234898,1.771278 L -47.071068,1.771278 L -47.818315,1.771278 L -48.467242,1.771278 L -49.009689,1.771278 L -49.438833,1.771278 L -49.749279,1.771278 L -49.937122,1.771278 L -50.0,1.771278" />
+      <line x1="-40.0" y1="-10.228722" x2="40.0" y2="-10.228722" />
+      <path d="M 50.0,-10.228722 L 49.937122,-10.228722 L 49.749279,-10.228722 L 49.438833,-10.228722 L 49.009689,-10.228722 L 48.467242,-10.228722 L 47.818315,-10.228722 L 47.071068,-10.228722 L 46.234898,-10.228722 L 45.320321,-10.228722 L 44.338837,-10.228722 L 43.302791,-10.228722 L 42.225209,-10.228722 L 41.119645,-10.228722 L 40.0,-10.228722" />
+      <line x1="-40.0" y1="1.771278" x2="40.0" y2="1.771278" />
+      <path d="M 50.0,1.771278 L 49.937122,1.771278 L 49.749279,1.771278 L 49.438833,1.771278 L 49.009689,1.771278 L 48.467242,1.771278 L 47.818315,1.771278 L 47.071068,1.771278 L 46.234898,1.771278 L 45.320321,1.771278 L 44.338837,1.771278 L 43.302791,1.771278 L 42.225209,1.771278 L 41.119645,1.771278 L 40.0,1.771278" />
+      <line x1="50.0" y1="-10.228722" x2="50.0" y2="1.771278" />
+      <line x1="28.0" y1="1.771278" x2="28.0" y2="19.771278" />
+      <path d="M -28.0,19.771278 L -27.297982,19.771278 L -25.227128,19.771278 L -21.891282,19.771278 L -17.457714,19.771278 L -12.148745,19.771278 L -6.230586,19.771278 L -0.0,19.771278 L 6.230586,19.771278 L 12.148745,19.771278 L 17.457714,19.771278 L 21.891282,19.771278 L 25.227128,19.771278 L 27.297982,19.771278 L 28.0,19.771278" />
+      <line x1="-40.0" y1="-10.228722" x2="-40.0" y2="1.771278" />
+      <line x1="40.0" y1="-10.228722" x2="40.0" y2="1.771278" />
+      <line x1="-28.0" y1="19.771278" x2="-28.0" y2="1.771278" />
+    </g>
+  </g>
+    </g>
+    
+    <!-- View: TOP at (260.4936172678202, 153.5) scale=1.0 -->
+    <g id="view_top_260_153" class="sheet-view" transform="translate(260.49, 153.50) scale(1.0000, 1.0000) translate(-0.00, -0.00)">
+        <g transform="scale(1,-1)" stroke-linecap="round">
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.35" id="layer_visible" class="line-visible">
+      <line x1="-50.0" y1="-28.0" x2="-50.0" y2="28.0" />
+      <path d="M -40.0,-38.0 A 10.0,10.0 180.0 0,0 -50.0,-28.0" />
+      <path d="M -50.0,28.0 A 10.0,10.0 180.0 0,0 -40.0,38.0" />
+      <line x1="-40.0" y1="-38.0" x2="40.0" y2="-38.0" />
+      <line x1="-40.0" y1="38.0" x2="40.0" y2="38.0" />
+      <path d="M 50.0,-28.0 A 10.0,10.0 180.0 0,0 40.0,-38.0" />
+      <path d="M 40.0,38.0 A 10.0,10.0 180.0 0,0 50.0,28.0" />
+      <line x1="50.0" y1="-28.0" x2="50.0" y2="28.0" />
+      <circle cx="-34.0" cy="-20.0" r="4.5" />
+      <circle cx="34.0" cy="-20.0" r="4.5" />
+      <circle cx="-34.0" cy="20.0" r="4.5" />
+      <circle cx="34.0" cy="20.0" r="4.5" />
+      <circle cx="0.0" cy="-0.0" r="12.0" />
+      <circle cx="0.0" cy="-0.0" r="28.0" />
+      <circle cx="-15.556349" cy="-15.556349" r="2.2" />
+      <circle cx="15.556349" cy="-15.556349" r="2.2" />
+      <circle cx="-15.556349" cy="15.556349" r="2.2" />
+      <circle cx="0.0" cy="-0.0" r="16.0" />
+      <circle cx="15.556349" cy="15.556349" r="2.2" />
+    </g>
+  </g>
+    </g>
+    
+    <!-- View: RIGHT at (127.68, 76.5) scale=1.0 -->
+    <g id="view_right_127_76" class="sheet-view" transform="translate(127.68, 76.50) scale(1.0000, 1.0000) translate(-0.00, 4.77)">
+        <g transform="scale(1,-1)" stroke-linecap="round">
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.35" id="layer_visible" class="line-visible">
+      <path d="M -28.0,-10.228722 L -29.119645,-10.228722 L -30.225209,-10.228722 L -31.302791,-10.228722 L -32.338837,-10.228722 L -33.320321,-10.228722 L -34.234898,-10.228722 L -35.071068,-10.228722 L -35.818315,-10.228722 L -36.467242,-10.228722 L -37.009689,-10.228722 L -37.438833,-10.228722 L -37.749279,-10.228722 L -37.937122,-10.228722 L -38.0,-10.228722" />
+      <path d="M 38.0,-10.228722 L 37.937122,-10.228722 L 37.749279,-10.228722 L 37.438833,-10.228722 L 37.009689,-10.228722 L 36.467242,-10.228722 L 35.818315,-10.228722 L 35.071068,-10.228722 L 34.234898,-10.228722 L 33.320321,-10.228722 L 32.338837,-10.228722 L 31.302791,-10.228722 L 30.225209,-10.228722 L 29.119645,-10.228722 L 28.0,-10.228722" />
+      <line x1="-28.0" y1="-10.228722" x2="28.0" y2="-10.228722" />
+      <path d="M -28.0,1.771278 L -29.119645,1.771278 L -30.225209,1.771278 L -31.302791,1.771278 L -32.338837,1.771278 L -33.320321,1.771278 L -34.234898,1.771278 L -35.071068,1.771278 L -35.818315,1.771278 L -36.467242,1.771278 L -37.009689,1.771278 L -37.438833,1.771278 L -37.749279,1.771278 L -37.937122,1.771278 L -38.0,1.771278" />
+      <path d="M 38.0,1.771278 L 37.937122,1.771278 L 37.749279,1.771278 L 37.438833,1.771278 L 37.009689,1.771278 L 36.467242,1.771278 L 35.818315,1.771278 L 35.071068,1.771278 L 34.234898,1.771278 L 33.320321,1.771278 L 32.338837,1.771278 L 31.302791,1.771278 L 30.225209,1.771278 L 29.119645,1.771278 L 28.0,1.771278" />
+      <line x1="-28.0" y1="1.771278" x2="28.0" y2="1.771278" />
+      <line x1="-38.0" y1="-10.228722" x2="-38.0" y2="1.771278" />
+      <line x1="38.0" y1="-10.228722" x2="38.0" y2="1.771278" />
+      <path d="M -0.0,19.771278 L 3.135005,19.771278 L 6.230586,19.771278 L 9.247814,19.771278 L 12.148745,19.771278 L 14.896898,19.771278 L 17.457714,19.771278 L 19.79899,19.771278 L 21.891282,19.771278 L 23.708278,19.771278 L 25.227128,19.771278 L 26.428733,19.771278 L 27.297982,19.771278 L 27.823942,19.771278 L 28.0,19.771278" />
+      <path d="M -28.0,19.771278 L -27.823942,19.771278 L -27.297982,19.771278 L -26.428733,19.771278 L -25.227128,19.771278 L -23.708278,19.771278 L -21.891282,19.771278 L -19.79899,19.771278 L -17.457714,19.771278 L -14.896898,19.771278 L -12.148745,19.771278 L -9.247814,19.771278 L -6.230586,19.771278 L -3.135005,19.771278 L -0.0,19.771278" />
+      <line x1="-28.0" y1="-10.228722" x2="-28.0" y2="1.771278" />
+      <line x1="28.0" y1="-10.228722" x2="28.0" y2="1.771278" />
+      <line x1="-28.0" y1="19.771278" x2="-28.0" y2="1.771278" />
+      <line x1="28.0" y1="19.771278" x2="28.0" y2="1.771278" />
+    </g>
+  </g>
+    </g>
+    
+    <!-- View: ISOMETRIC at (127.68, 153.5) scale=1.0 -->
+    <g id="view_isometric_127_153" class="sheet-view" transform="translate(127.68, 153.50) scale(1.0000, 1.0000) translate(-0.00, -2.49)">
+        <g transform="scale(1,-1)" stroke-linecap="round">
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.35" id="layer_visible" class="line-visible">
+      <line x1="26.070909" y1="26.303297" x2="57.13412" y2="3.701491" />
+      <path d="M 16.111465,28.397727 A 10.0,4.850712500726659 180.0 0,0 26.070909,26.303297" />
+      <path d="M 58.813617,-9.482896 A 10.0,4.850712500726659 180.0 0,0 54.360619,-13.518933" />
+      <path d="M 57.13412,3.701491 A 10.0,4.850712500726659 180.0 0,0 58.813617,1.0108" />
+      <path d="M 58.813617,1.0108 A 10.0,4.850712500726659 180.0 0,0 54.360619,-3.025237" />
+      <line x1="54.360619" y1="-13.518933" x2="-12.203404" y2="-35.044462" />
+      <path d="M -57.13412,-11.09731 A 10.0,4.850712500726659 180.0 0,0 -58.813617,-8.406619" />
+      <path d="M -12.203404,-35.044462 A 10.0,4.850712500726659 180.0 0,0 -26.070909,-33.699116" />
+      <line x1="-57.13412" y1="-11.09731" x2="-26.070909" y2="-33.699116" />
+      <line x1="-28.0" y1="14.647632" x2="-54.360619" y2="6.123113" />
+      <line x1="54.360619" y1="-3.025237" x2="-12.203404" y2="-24.550766" />
+      <path d="M -57.13412,-0.603615 A 10.0,4.850712500726659 180.0 0,0 -58.813617,2.087076" />
+      <path d="M -58.813617,2.087076 A 10.0,4.850712500726659 180.0 0,0 -54.360619,6.123113" />
+      <path d="M -12.203404,-24.550766 A 10.0,4.850712500726659 180.0 0,0 -26.070909,-23.205421" />
+      <line x1="-57.13412" y1="-0.603615" x2="-26.070909" y2="-23.205421" />
+      <path d="M -35.639488,1.683473 A 4.5,2.1828206253269964 180.0 0,0 -34.883714,0.472662" />
+      <path d="M -34.883714,0.472662 A 4.5,2.1828206253269964 180.0 1,0 -43.883714,0.472662" />
+      <path d="M -43.883714,0.472662 A 4.5,2.1828206253269964 180.0 0,0 -35.639488,1.683473" />
+      <path d="M 43.12794,3.836026 A 4.5,2.1828206253269964 180.0 0,0 43.883714,2.625215" />
+      <path d="M 43.883714,2.625215 A 4.5,2.1828206253269964 180.0 1,0 34.883714,2.625215" />
+      <path d="M 34.883714,2.625215 A 4.5,2.1828206253269964 180.0 0,0 43.12794,3.836026" />
+      <path d="M -23.297408,-5.984997 A 28.0,13.581995002034645 -1.8185517134323977e-15 0,1 28.0,1.548938" />
+      <path d="M -28.0,1.548938 A 28.0,13.581995002034645 -1.8185517134323977e-15 0,1 -23.297408,-5.984997" />
+      <path d="M -13.45148,-14.460674 A 4.5,2.1828206253269964 180.0 0,0 -12.695706,-15.671485" />
+      <path d="M -12.695706,-15.671485 A 4.500000000000001,2.182820625326997 180.0 1,0 -21.695706,-15.671485" />
+      <path d="M -21.695706,-15.671485 A 4.5,2.1828206253269964 180.0 0,0 -13.45148,-14.460674" />
+      <path d="M 9.984604,15.271463 A 12.0,5.82085500087199 180.0 0,0 11.997774,12.154746" />
+      <path d="M -11.997774,12.154746 A 12.0,5.82085500087199 180.0 0,0 9.984604,15.271463" />
+      <path d="M -23.297408,9.755546 A 28.0,13.581995002034645 -1.8185517134323977e-15 0,1 28.0,17.289481" />
+      <path d="M 28.0,17.289481 A 28.0,13.581995002034645 -1.8185517134323977e-15 1,1 -28.0,17.289481" />
+      <path d="M -28.0,17.289481 A 28.0,13.581995002034645 -1.8185517134323977e-15 0,1 -23.297408,9.755546" />
+      <path d="M 15.05822,14.666058 A 16.0,7.761140001162654 -1.8185517134323977e-15 0,1 -15.05822,14.666058" />
+      <path d="M 4.74601,28.800248 A 2.2,1.0671567501598649 -3.637103426864796e-15 0,1 2.114555,27.753814" />
+      <path d="M 2.114555,27.753814 A 2.2,1.0671567501598649 -3.637103426864796e-15 0,1 6.514555,27.753814" />
+      <path d="M 6.514555,27.753814 A 2.2,1.0671567501598649 -3.637103426864796e-15 0,1 4.74601,28.800248" />
+      <path d="M -23.730052,19.591635 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 -23.772775,19.382348" />
+      <path d="M -23.772775,19.382348 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 -19.372775,19.382348" />
+      <path d="M -19.372775,19.382348 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 -23.730052,19.591635" />
+      <path d="M 23.730052,14.987328 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 23.772775,15.196615" />
+      <path d="M 23.772775,15.196615 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 19.372775,15.196615" />
+      <path d="M 19.372775,15.196615 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 23.730052,14.987328" />
+      <path d="M -13.312805,12.984376 A 16.0,7.761140001162654 -1.8185517134323977e-15 0,1 16.0,17.289481" />
+      <path d="M 16.0,17.289481 A 16.0,7.761140001162654 -1.8185517134323977e-15 1,1 -16.0,17.289481" />
+      <path d="M -16.0,17.289481 A 16.0,7.761140001162654 -1.8185517134323977e-15 0,1 -13.312805,12.984376" />
+      <path d="M -4.74601,5.778715 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 -2.114555,6.825149" />
+      <path d="M -2.114555,6.825149 A 2.2,1.0671567501598649 -4.546379283580994e-15 1,1 -6.514555,6.825149" />
+      <path d="M -6.514555,6.825149 A 2.2,1.0671567501598649 -4.546379283580994e-15 0,1 -4.74601,5.778715" />
+      <line x1="54.360619" y1="-13.518933" x2="54.360619" y2="-3.025237" />
+      <line x1="-12.203404" y1="-35.044462" x2="-12.203404" y2="-24.550766" />
+      <line x1="-57.13412" y1="-11.09731" x2="-57.13412" y2="-0.603615" />
+      <line x1="-26.070909" y1="-33.699116" x2="-26.070909" y2="-23.205421" />
+      <line x1="58.813617" y1="1.0108" x2="58.813617" y2="-9.482896" />
+      <line x1="-58.813617" y1="2.087076" x2="-58.813617" y2="-8.406619" />
+      <line x1="-28.0" y1="17.289481" x2="-28.0" y2="1.548938" />
+      <line x1="28.0" y1="17.289481" x2="28.0" y2="1.548938" />
+    </g>
+  </g>
+    </g>
+    
+  </g>
+
+  <g class="view-labels">
+                <text x="260.49" y="99.50" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">FRONT</text>
+                <text x="260.49" y="103.30" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="250.49" y1="100.50" x2="270.49" y2="100.50" class="border-sub" stroke-width="0.3"/>
+                
+                <text x="260.49" y="199.50" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">TOP</text>
+                <text x="260.49" y="203.30" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="250.49" y1="200.50" x2="270.49" y2="200.50" class="border-sub" stroke-width="0.3"/>
+                
+                <text x="127.68" y="99.50" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">RIGHT</text>
+                <text x="127.68" y="103.30" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="117.68" y1="100.50" x2="137.68" y2="100.50" class="border-sub" stroke-width="0.3"/>
+                
+                <text x="127.68" y="194.87" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">ISOMETRIC</text>
+                <text x="127.68" y="198.67" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="115.08" y1="195.87" x2="140.28" y2="195.87" class="border-sub" stroke-width="0.3"/>
+                </g>
+
+  <g class="annotations">
+    <line x1="210.49" y1="60.00" x2="210.49" y2="49.50" class="dim-line" stroke-width="0.25"/><line x1="230.49" y1="60.00" x2="230.49" y2="49.50" class="dim-line" stroke-width="0.25"/><line x1="210.49" y1="51.50" x2="230.49" y2="51.50" class="dim-line" stroke-width="0.3"/><polygon points="210.49,51.50 212.99,50.80 212.99,52.20" class="dim-arrow"/><polygon points="230.49,51.50 227.99,52.20 227.99,50.80" class="dim-arrow"/><text x="220.49" y="50.30" class="dim-text" text-anchor="middle" font-size="3.20">Ø20</text><line x1="232.49" y1="60.00" x2="232.49" y2="49.50" class="dim-line" stroke-width="0.25"/><line x1="288.49" y1="60.00" x2="288.49" y2="49.50" class="dim-line" stroke-width="0.25"/><line x1="232.49" y1="51.50" x2="288.49" y2="51.50" class="dim-line" stroke-width="0.3"/><polygon points="232.49,51.50 234.99,50.80 234.99,52.20" class="dim-arrow"/><polygon points="288.49,51.50 285.99,52.20 285.99,50.80" class="dim-arrow"/><text x="260.49" y="50.30" class="dim-text" text-anchor="middle" font-size="3.20">Ø56</text><line x1="210.49" y1="60.00" x2="210.49" y2="42.50" class="dim-line" stroke-width="0.25"/><line x1="310.49" y1="60.00" x2="310.49" y2="42.50" class="dim-line" stroke-width="0.25"/><line x1="210.49" y1="44.50" x2="310.49" y2="44.50" class="dim-line" stroke-width="0.3"/><polygon points="210.49,44.50 212.99,43.80 212.99,45.20" class="dim-arrow"/><polygon points="310.49,44.50 307.99,45.20 307.99,43.80" class="dim-arrow"/><text x="260.49" y="43.30" class="dim-text" text-anchor="middle" font-size="3.20">100</text><line x1="311.99" y1="79.50" x2="322.49" y2="79.50" class="dim-line" stroke-width="0.25"/><line x1="311.99" y1="91.50" x2="322.49" y2="91.50" class="dim-line" stroke-width="0.25"/><line x1="320.49" y1="79.50" x2="320.49" y2="91.50" class="dim-line" stroke-width="0.3"/><polygon points="320.49,79.50 321.19,82.00 319.79,82.00" class="dim-arrow"/><polygon points="320.49,91.50 319.79,89.00 321.19,89.00" class="dim-arrow"/><text x="319.09" y="85.50" transform="rotate(-90 319.09 85.50)" class="dim-text" text-anchor="middle" font-size="3.20">12</text><line x1="311.99" y1="71.50" x2="329.49" y2="71.50" class="dim-line" stroke-width="0.25"/><line x1="311.99" y1="91.50" x2="329.49" y2="91.50" class="dim-line" stroke-width="0.25"/><line x1="327.49" y1="71.50" x2="327.49" y2="91.50" class="dim-line" stroke-width="0.3"/><polygon points="327.49,71.50 328.19,74.00 326.79,74.00" class="dim-arrow"/><polygon points="327.49,91.50 326.79,89.00 328.19,89.00" class="dim-arrow"/><text x="326.09" y="81.50" transform="rotate(-90 326.09 81.50)" class="dim-text" text-anchor="middle" font-size="3.20">20</text><line x1="311.99" y1="67.50" x2="336.49" y2="67.50" class="dim-line" stroke-width="0.25"/><line x1="311.99" y1="91.50" x2="336.49" y2="91.50" class="dim-line" stroke-width="0.25"/><line x1="334.49" y1="67.50" x2="334.49" y2="91.50" class="dim-line" stroke-width="0.3"/><polygon points="334.49,67.50 335.19,70.00 333.79,70.00" class="dim-arrow"/><polygon points="334.49,91.50 333.79,89.00 335.19,89.00" class="dim-arrow"/><text x="333.09" y="79.50" transform="rotate(-90 333.09 79.50)" class="dim-text" text-anchor="middle" font-size="3.20">24</text><line x1="311.99" y1="61.50" x2="343.49" y2="61.50" class="dim-line" stroke-width="0.25"/><line x1="311.99" y1="91.50" x2="343.49" y2="91.50" class="dim-line" stroke-width="0.25"/><line x1="341.49" y1="61.50" x2="341.49" y2="91.50" class="dim-line" stroke-width="0.3"/><polygon points="341.49,61.50 342.19,64.00 340.79,64.00" class="dim-arrow"/><polygon points="341.49,91.50 340.79,89.00 342.19,89.00" class="dim-arrow"/><text x="340.09" y="76.50" transform="rotate(-90 340.09 76.50)" class="dim-text" text-anchor="middle" font-size="3.20">30</text><line x1="311.99" y1="115.50" x2="322.49" y2="115.50" class="dim-line" stroke-width="0.25"/><line x1="311.99" y1="191.50" x2="322.49" y2="191.50" class="dim-line" stroke-width="0.25"/><line x1="320.49" y1="115.50" x2="320.49" y2="191.50" class="dim-line" stroke-width="0.3"/><polygon points="320.49,115.50 321.19,118.00 319.79,118.00" class="dim-arrow"/><polygon points="320.49,191.50 319.79,189.00 321.19,189.00" class="dim-arrow"/><text x="319.09" y="153.50" transform="rotate(-90 319.09 153.50)" class="dim-text" text-anchor="middle" font-size="3.20">76</text><g class="bolt-circle"><circle cx="260.49" cy="153.50" r="39.45" class="line-center" fill="none" stroke-dasharray="8,2,2,2" stroke-width="0.25"/><line x1="297.94" y1="153.50" x2="301.94" y2="153.50" class="line-center" stroke-width="0.25"/><line x1="299.94" y1="151.50" x2="299.94" y2="155.50" class="line-center" stroke-width="0.25"/><line x1="258.49" y1="114.06" x2="262.49" y2="114.06" class="line-center" stroke-width="0.25"/><line x1="260.49" y1="112.06" x2="260.49" y2="116.06" class="line-center" stroke-width="0.25"/><line x1="219.05" y1="153.50" x2="223.05" y2="153.50" class="line-center" stroke-width="0.25"/><line x1="221.05" y1="151.50" x2="221.05" y2="155.50" class="line-center" stroke-width="0.25"/><line x1="258.49" y1="192.94" x2="262.49" y2="192.94" class="line-center" stroke-width="0.25"/><line x1="260.49" y1="190.94" x2="260.49" y2="194.94" class="line-center" stroke-width="0.25"/></g><g class="leader-note"><polygon points="299.94,153.50 297.88,152.51 298.67,151.61" class="dim-arrow"/><polyline points="299.94,153.50 254.32,113.97 234.32,113.97" class="dim-line" stroke-width="0.3" fill="none"/><text x="252.32" y="112.77" class="leader-text" text-anchor="end" font-size="2.80">4x ⌀9 ↧12</text></g><g class="bolt-circle"><circle cx="260.49" cy="153.50" r="22.00" class="line-center" fill="none" stroke-dasharray="8,2,2,2" stroke-width="0.25"/><line x1="280.49" y1="153.50" x2="284.49" y2="153.50" class="line-center" stroke-width="0.25"/><line x1="282.49" y1="151.50" x2="282.49" y2="155.50" class="line-center" stroke-width="0.25"/><line x1="258.49" y1="131.50" x2="262.49" y2="131.50" class="line-center" stroke-width="0.25"/><line x1="260.49" y1="129.50" x2="260.49" y2="133.50" class="line-center" stroke-width="0.25"/><line x1="236.49" y1="153.50" x2="240.49" y2="153.50" class="line-center" stroke-width="0.25"/><line x1="238.49" y1="151.50" x2="238.49" y2="155.50" class="line-center" stroke-width="0.25"/><line x1="258.49" y1="175.50" x2="262.49" y2="175.50" class="line-center" stroke-width="0.25"/><line x1="260.49" y1="173.50" x2="260.49" y2="177.50" class="line-center" stroke-width="0.25"/></g><g class="leader-note"><polygon points="282.49,153.50 283.89,151.70 284.61,152.66" class="dim-arrow"/><polyline points="282.49,153.50 312.49,131.00 332.49,131.00" class="dim-line" stroke-width="0.3" fill="none"/><text x="314.49" y="129.80" class="leader-text" text-anchor="start" font-size="2.80">4x ⌀4.4 ↧10</text></g>
+        <g class="centermark">
+            <line x1="208.49" y1="181.50" x2="232.49" y2="181.50" class="line-center" stroke-width="0.25"/>
+            <line x1="220.49" y1="169.50" x2="220.49" y2="193.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="208.49" y1="125.50" x2="232.49" y2="125.50" class="line-center" stroke-width="0.25"/>
+            <line x1="220.49" y1="113.50" x2="220.49" y2="137.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="288.49" y1="181.50" x2="312.49" y2="181.50" class="line-center" stroke-width="0.25"/>
+            <line x1="300.49" y1="169.50" x2="300.49" y2="193.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="288.49" y1="125.50" x2="312.49" y2="125.50" class="line-center" stroke-width="0.25"/>
+            <line x1="300.49" y1="113.50" x2="300.49" y2="137.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="219.99" y1="173.50" x2="232.99" y2="173.50" class="line-center" stroke-width="0.25"/>
+            <line x1="226.49" y1="167.00" x2="226.49" y2="180.00" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="287.99" y1="173.50" x2="300.99" y2="173.50" class="line-center" stroke-width="0.25"/>
+            <line x1="294.49" y1="167.00" x2="294.49" y2="180.00" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="219.99" y1="133.50" x2="232.99" y2="133.50" class="line-center" stroke-width="0.25"/>
+            <line x1="226.49" y1="127.00" x2="226.49" y2="140.00" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="287.99" y1="133.50" x2="300.99" y2="133.50" class="line-center" stroke-width="0.25"/>
+            <line x1="294.49" y1="127.00" x2="294.49" y2="140.00" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="246.49" y1="153.50" x2="274.49" y2="153.50" class="line-center" stroke-width="0.25"/>
+            <line x1="260.49" y1="139.50" x2="260.49" y2="167.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="230.49" y1="153.50" x2="290.49" y2="153.50" class="line-center" stroke-width="0.25"/>
+            <line x1="260.49" y1="123.50" x2="260.49" y2="183.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="240.74" y1="169.06" x2="249.14" y2="169.06" class="line-center" stroke-width="0.25"/>
+            <line x1="244.94" y1="164.86" x2="244.94" y2="173.26" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="271.85" y1="169.06" x2="280.25" y2="169.06" class="line-center" stroke-width="0.25"/>
+            <line x1="276.05" y1="164.86" x2="276.05" y2="173.26" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="240.74" y1="137.94" x2="249.14" y2="137.94" class="line-center" stroke-width="0.25"/>
+            <line x1="244.94" y1="133.74" x2="244.94" y2="142.14" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="242.49" y1="153.50" x2="278.49" y2="153.50" class="line-center" stroke-width="0.25"/>
+            <line x1="260.49" y1="135.50" x2="260.49" y2="171.50" class="line-center" stroke-width="0.25"/>
+        </g>
+        
+        <g class="centermark">
+            <line x1="271.85" y1="137.94" x2="280.25" y2="137.94" class="line-center" stroke-width="0.25"/>
+            <line x1="276.05" y1="133.74" x2="276.05" y2="142.14" class="line-center" stroke-width="0.25"/>
+        </g>
+        <line x1="220.49" y1="75.50" x2="220.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="99.68" y1="75.50" x2="99.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="220.49" y1="75.50" x2="220.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="155.68" y1="75.50" x2="155.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="300.49" y1="75.50" x2="300.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="99.68" y1="75.50" x2="99.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="300.49" y1="75.50" x2="300.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="155.68" y1="75.50" x2="155.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="226.49" y1="75.50" x2="226.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="107.68" y1="75.50" x2="107.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="294.49" y1="75.50" x2="294.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="107.68" y1="75.50" x2="107.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="260.49" y1="63.50" x2="260.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="127.68" y1="63.50" x2="127.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="226.49" y1="75.50" x2="226.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="147.68" y1="75.50" x2="147.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="294.49" y1="75.50" x2="294.49" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="147.68" y1="75.50" x2="147.68" y2="95.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="260.49" y1="57.50" x2="260.49" y2="83.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="127.68" y1="57.50" x2="127.68" y2="83.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="260.49" y1="57.50" x2="260.49" y2="71.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="127.68" y1="57.50" x2="127.68" y2="71.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="244.94" y1="57.50" x2="244.94" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="112.12" y1="57.50" x2="112.12" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="276.05" y1="57.50" x2="276.05" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="112.12" y1="57.50" x2="112.12" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="244.94" y1="57.50" x2="244.94" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="143.24" y1="57.50" x2="143.24" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="276.05" y1="57.50" x2="276.05" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="143.24" y1="57.50" x2="143.24" y2="75.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/>
+  </g>
+</svg>

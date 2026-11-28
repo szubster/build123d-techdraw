@@ -112,6 +112,7 @@ from build123d_techdraw.core.scale import (
     format_iso_scale,
 )
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
+from build123d_techdraw.core.template import SheetTemplate, TemplateMode
 from build123d_techdraw.core.title_block import BOMItem, RevisionEntry, TitleBlockInfo
 from build123d_techdraw.core.view import SheetView, ViewType, project_shape_to_svg_fragment
 from build123d_techdraw.gpu.hlr import (
@@ -273,6 +274,7 @@ __all__ = [
     "SheetDirective",
     "SheetMetalLayout",
     "SheetSize",
+    "SheetTemplate",
     "SheetView",
     "StandardMultiview",
     "StepBadge",
@@ -280,6 +282,7 @@ __all__ = [
     "SurfaceFinishSymbol",
     "THEME_COLORS",
     "Table",
+    "TemplateMode",
     "TextBox",
     "Theme",
     "ThemeColors",

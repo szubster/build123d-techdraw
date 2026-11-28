@@ -261,3 +261,48 @@ class RevisionCloud(Annotation):
 
 front += RevisionCloud(120.0, 80.0, 6.0)
 ```
+
+---
+
+## 🏢 Custom Corporate Title Blocks & Sheet Templates
+
+`SheetTemplate` imports existing corporate **SVG** or **DXF** templates and binds dynamic metadata placeholders (`${TITLE}`, `${DWG_NO}`, `${REV}`, `${MATERIAL}`, `${SHEET}`, custom fields) across SVG, PDF, DXF, and interactive HTML exports.
+
+### Template Modes (`TemplateMode`)
+
+- **`TemplateMode.SHEET`** (auto-inferred when `width_mm >= 200` and `height_mm >= 180`): Replaces the built-in ISO 5457 border/grid and ISO 7200 title block with the full imported corporate sheet.
+- **`TemplateMode.TITLE_BLOCK`** (auto-inferred for smaller title-block-only templates): Keeps the sheet's standard ISO 5457 border/grid and replaces only the title block, anchored at `bottom_right` (default), `bottom_left`, `top_right`, `top_left`, or an explicit `position=(x, y)`.
+
+### Loading SVG, DXF, FreeCAD & AutoCAD Templates
+
+```python
+from build123d_techdraw import BuildDrawing, SheetTemplate, StandardMultiview, TitleBlock
+
+# Auto-dispatches .svg or .dxf by file extension
+tpl = SheetTemplate.from_file(
+    "corporate_a3.dxf",  # or .svg / SheetTemplate.from_svg(xml_string)
+    margins=(15.0, 8.0, 8.0, 8.0),
+    defaults={"COMPANY": "APEX MOTION", "CHECKED_BY": "M. KOWALSKI"},
+)
+
+# Builder Mode
+with BuildDrawing(template=tpl) as sheet:
+    TitleBlock(
+        title="SERVO ACTUATOR FLANGE",
+        drawing_no="AMX-402-01",
+        rev="C",
+        material="AL 7075-T651",
+        fields={"ERP_CODE": "104-8821-03"},
+    )
+    StandardMultiview(part, scale="auto", auto_dimensions=True)
+```
+
+In Algebraic Mode, pass `template=tpl` to `DrawingSheet(template=tpl)`, call `DrawingSheet.from_template(tpl)`, or attach it with `sheet += tpl`. Templates are reusable across multiple sheets and `DrawingBooklet` packages, automatically updating `${SHEET}`, `${SHEET_NO}`, and `${TOTAL_SHEETS}` per page.
+
+### Dynamic Placeholders, FreeCAD `freecad:editable`, & DXF `ATTDEF` / `ATTRIB`
+
+- **Placeholders:** `${KEY}` and inline fallbacks `${KEY:-default}` resolve case- and punctuation-insensitively (`${DWG_NO}`, `${DRAWING NO.}`, `${Drawn-By}`, `${PROJECTION}`, `${SHEET_SIZE}`, plus any custom keys in `TitleBlockInfo.fields` or `template.defaults`).
+- **FreeCAD TechDraw SVG templates:** Elements carrying `freecad:editable="KEY"` are recognized and bound automatically.
+- **AutoCAD DXF templates:** `ATTDEF` / `ATTRIB` block attributes inside `INSERT` title blocks (with `bind_dxf_attributes=True`), multi-line `MTEXT`, `$INSUNITS` scaling, and `SOLID`/`HATCH`/`LWPOLYLINE`/`ARC`/`ELLIPSE`/`SPLINE` entities are translated directly to paper-space vectors.
+- **Dynamic projection cone slot:** Add `data-techdraw="projection_symbol"` to a `<rect>`/`<g>` (or `${PROJECTION_SYMBOL}` text) to render the ISO 5456-2 first-angle or third-angle projection symbol matching `TitleBlockInfo.third_angle`.
+- **Theme adaptation:** With `theme_adapt=True` (default), neutral monochrome strokes/fills adapt to both `Theme.DARK_BLUEPRINT` and `Theme.ISO_WHITE`, while chromatic corporate logo and accent colors remain untouched.

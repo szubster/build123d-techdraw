@@ -816,6 +816,37 @@ def _parse_color_rgba(raw: str) -> tuple[float, float, float, float] | None:
     return None
 
 
+def _resolve_css_var(raw: str, colors: ThemeColors) -> str:
+    """Resolve theme CSS custom properties (``var(--...)``) to active ``ThemeColors`` values."""
+    s = raw.strip()
+    if not s.startswith("var("):
+        return s
+    var_map: dict[str, str] = {
+        "var(--bg-color)": colors.bg,
+        "var(--grid-color)": colors.grid,
+        "var(--border-main)": colors.border,
+        "var(--border-sub)": colors.border_sub,
+        "var(--title-bg)": colors.title_bg,
+        "var(--title-border)": colors.title_border,
+        "var(--text-main)": colors.text,
+        "var(--text-muted)": colors.text_muted,
+        "var(--text-accent)": colors.text_accent,
+        "var(--line-visible)": colors.line_visible,
+        "var(--line-hidden)": colors.line_hidden,
+        "var(--line-center)": colors.line_center,
+        "var(--line-section)": colors.line_section,
+        "var(--hatch-color)": colors.hatch,
+        "var(--dim-color)": colors.dim_line,
+        "var(--dim-text)": colors.dim_text,
+        "var(--balloon-bg)": colors.balloon_bg,
+        "var(--balloon-border)": colors.balloon_border,
+        "var(--balloon-text)": colors.balloon_text,
+        "var(--table-header-bg)": colors.table_header_bg,
+        "var(--table-row-alt)": colors.table_row_alt,
+    }
+    return var_map.get(s, s)
+
+
 def _parse_inline_style(raw: str | None) -> dict[str, str]:
     """Parse an SVG inline ``style="..."`` attribute into lowercase key/value pairs."""
     if not raw:
@@ -896,10 +927,12 @@ def _parse_svg_scene(
     root = ET.fromstring(svg_code)
     css_rules = _parse_css_class_styles(root)
 
-    # Pass 1: index all <clipPath id="..."> definitions anywhere in the SVG tree
+    # Pass 1: index all <clipPath id="..."> and gradient fill definitions anywhere in the SVG tree
     clip_defs: dict[str, list[tuple[list[_PathCmd], _Matrix2D]]] = {}
+    gradient_fills: dict[str, str] = {}
     for el in root.iter():
-        if _local_tag(el.tag).lower() == "clippath":
+        el_tag = _local_tag(el.tag).lower()
+        if el_tag == "clippath":
             clip_id = el.attrib.get("id", "").strip()
             if not clip_id:
                 continue
@@ -913,6 +946,19 @@ def _parse_svg_scene(
                     shapes.append((local_cmds, cmat))
             if shapes:
                 clip_defs[clip_id] = shapes
+        elif el_tag in ("lineargradient", "radialgradient"):
+            grad_id = el.attrib.get("id", "").strip()
+            if not grad_id:
+                continue
+            for stop in el:
+                if _local_tag(stop.tag).lower() == "stop":
+                    stop_css = _parse_inline_style(stop.attrib.get("style"))
+                    stop_color = (
+                        stop_css.get("stop-color") or stop.attrib.get("stop-color") or ""
+                    ).strip()
+                    if stop_color:
+                        gradient_fills[grad_id] = stop_color
+                        break
 
     items: list[_SceneItem] = []
 
@@ -1056,44 +1102,51 @@ def _parse_svg_scene(
 
         # Text element (<text>...</text>, including nested <tspan>)
         if tag == "text":
-            txt = "".join(el.itertext())
-            if txt:
-                a, b = mat[0], mat[1]
-                angle_deg = math.degrees(math.atan2(b, a))
-                rotation = -angle_deg if abs(angle_deg) > 0.01 else 0.0
+            a, b = mat[0], mat[1]
+            angle_deg = math.degrees(math.atan2(b, a))
+            rotation = -angle_deg if abs(angle_deg) > 0.01 else 0.0
+            mat_scale = math.hypot(a, b) or 1.0
 
-                tx_local = _parse_float(el.attrib.get("x"))
-                ty_local = _parse_float(el.attrib.get("y"))
-                px, py = _mat_apply(mat, tx_local, ty_local)
-                x_mm = px
-                y_mm = height_mm - py
+            tx_local = _parse_float(el.attrib.get("x"))
+            ty_local = _parse_float(el.attrib.get("y"))
+            base_fs_mm = _parse_float(cur_style.font_size, 3.0) if cur_style.font_size else 3.0
+            base_bold = cur_style.font_weight.strip().lower() in ("bold", "700", "800", "900")
+            anchor_map: dict[str, Literal["left", "center", "right"]] = {
+                "start": "left",
+                "middle": "center",
+                "end": "right",
+            }
+            base_ha: Literal["left", "center", "right"] = anchor_map.get(
+                cur_style.text_anchor.strip().lower(), "left"
+            )
+            va: Literal["baseline", "center"] = "center" if rotation != 0.0 else "baseline"
+            knockout_bg = (
+                colors.bg if ("dim-text" in cls_list or "bend-note-text" in cls_list) else None
+            )
 
-                fs_mm = _parse_float(cur_style.font_size, 3.0) if cur_style.font_size else 3.0
-                fs_pt = fs_mm * MM_TO_PT * 0.90
-                bold = cur_style.font_weight.strip().lower() in ("bold", "700", "800", "900")
-
-                raw_text_fill = el.attrib.get("fill") or inline_css.get("fill")
+            def _resolve_text_color(raw_fill: str | None) -> str:
+                resolved = _resolve_css_var(raw_fill, colors) if raw_fill else ""
                 if (
-                    raw_text_fill
-                    and raw_text_fill not in ("none", "currentColor")
-                    and not raw_text_fill.strip().startswith("var(")
+                    resolved
+                    and resolved not in ("none", "currentColor")
+                    and not resolved.startswith("var(")
                 ):
-                    color = raw_text_fill.strip()
-                elif "balloon-text" in cls_list:
-                    color = colors.balloon_text
-                elif "dim-text" in cls_list:
-                    color = colors.dim_text
-                elif "accent-text" in cls_list:
-                    color = colors.text_accent
-                elif "section-label-text" in cls_list:
-                    color = colors.line_section
-                elif "bend-note-up" in cls_list:
-                    color = colors.line_bend_up
-                elif "bend-note-down" in cls_list:
-                    color = colors.line_bend_down
-                elif "punch-tag-text" in cls_list:
-                    color = colors.text_accent
-                elif any(
+                    return resolved
+                if "balloon-text" in cls_list:
+                    return colors.balloon_text
+                if "dim-text" in cls_list:
+                    return colors.dim_text
+                if "accent-text" in cls_list:
+                    return colors.text_accent
+                if "section-label-text" in cls_list:
+                    return colors.line_section
+                if "bend-note-up" in cls_list:
+                    return colors.line_bend_up
+                if "bend-note-down" in cls_list:
+                    return colors.line_bend_down
+                if "punch-tag-text" in cls_list:
+                    return colors.text_accent
+                if any(
                     c in cls_list
                     for c in (
                         "zone-text",
@@ -1103,38 +1156,89 @@ def _parse_svg_scene(
                         "panel-muted",
                     )
                 ):
-                    color = colors.text_muted
-                else:
-                    color = colors.text
+                    return colors.text_muted
+                return colors.text
 
-                anchor_map: dict[str, Literal["left", "center", "right"]] = {
-                    "start": "left",
-                    "middle": "center",
-                    "end": "right",
-                }
-                ha: Literal["left", "center", "right"] = anchor_map.get(
-                    cur_style.text_anchor.strip().lower(), "left"
-                )
-                va: Literal["baseline", "center"] = "center" if rotation != 0.0 else "baseline"
-                knockout_bg = (
-                    colors.bg if ("dim-text" in cls_list or "bend-note-text" in cls_list) else None
-                )
+            base_color = _resolve_text_color(
+                el.attrib.get("fill") or inline_css.get("fill") or cur_style.fill
+            )
 
-                items.append(
-                    _TextItem(
-                        x_mm=x_mm,
-                        y_mm=y_mm,
-                        text=txt,
-                        color=color,
-                        fontsize_pt=fs_pt,
-                        bold=bold,
-                        ha=ha,
-                        va=va,
-                        rotation_deg=rotation,
-                        knockout_bg=knockout_bg,
-                        clip_paths=clips,
+            tspans = [ch for ch in el if _local_tag(ch.tag).lower() == "tspan"]
+            has_positioned_tspans = any("y" in ts.attrib or "dy" in ts.attrib for ts in tspans)
+            if has_positioned_tspans:
+                if el.text:
+                    px, py = _mat_apply(mat, tx_local, ty_local)
+                    items.append(
+                        _TextItem(
+                            x_mm=px,
+                            y_mm=height_mm - py,
+                            text=el.text,
+                            color=base_color,
+                            fontsize_pt=base_fs_mm * mat_scale * MM_TO_PT * 0.90,
+                            bold=base_bold,
+                            ha=base_ha,
+                            va=va,
+                            rotation_deg=rotation,
+                            knockout_bg=knockout_bg,
+                            clip_paths=clips,
+                        )
                     )
-                )
+                cur_x, cur_y = tx_local, ty_local
+                for ts in tspans:
+                    if "x" in ts.attrib:
+                        cur_x = _parse_float(ts.attrib.get("x"), cur_x)
+                    if "y" in ts.attrib:
+                        cur_y = _parse_float(ts.attrib.get("y"), cur_y)
+                    elif "dy" in ts.attrib:
+                        cur_y += _parse_float(ts.attrib.get("dy"))
+                    ts_txt = "".join(ts.itertext())
+                    if ts_txt:
+                        ts_css = _parse_inline_style(ts.attrib.get("style"))
+                        ts_fill = ts_css.get("fill") or ts.attrib.get("fill")
+                        ts_color = _resolve_text_color(ts_fill) if ts_fill else base_color
+                        ts_fs_raw = ts_css.get("font-size") or ts.attrib.get("font-size")
+                        ts_fs_mm = _parse_float(ts_fs_raw, base_fs_mm) if ts_fs_raw else base_fs_mm
+                        ts_fw_raw = ts_css.get("font-weight") or ts.attrib.get("font-weight")
+                        ts_bold = (
+                            ts_fw_raw.strip().lower() in ("bold", "700", "800", "900")
+                            if ts_fw_raw
+                            else base_bold
+                        )
+                        px, py = _mat_apply(mat, cur_x, cur_y)
+                        items.append(
+                            _TextItem(
+                                x_mm=px,
+                                y_mm=height_mm - py,
+                                text=ts_txt,
+                                color=ts_color,
+                                fontsize_pt=ts_fs_mm * mat_scale * MM_TO_PT * 0.90,
+                                bold=ts_bold,
+                                ha=base_ha,
+                                va=va,
+                                rotation_deg=rotation,
+                                knockout_bg=knockout_bg,
+                                clip_paths=clips,
+                            )
+                        )
+            else:
+                txt = "".join(el.itertext())
+                if txt:
+                    px, py = _mat_apply(mat, tx_local, ty_local)
+                    items.append(
+                        _TextItem(
+                            x_mm=px,
+                            y_mm=height_mm - py,
+                            text=txt,
+                            color=base_color,
+                            fontsize_pt=base_fs_mm * mat_scale * MM_TO_PT * 0.90,
+                            bold=base_bold,
+                            ha=base_ha,
+                            va=va,
+                            rotation_deg=rotation,
+                            knockout_bg=knockout_bg,
+                            clip_paths=clips,
+                        )
+                    )
             return
 
         # Geometric vector primitives
@@ -1279,18 +1383,37 @@ def _parse_svg_scene(
                 stroke = colors.line_center
                 lw = _parse_stroke_width(cur_style.stroke_width or None, 0.22) * MM_TO_PT
             else:
-                if tag not in ("line", "polyline") and fill_str:
-                    fill_rgba = _parse_color_rgba(fill_str)
+                raw_fill_str = fill_str.strip() if fill_str else ""
+                m_grad = _CLIP_URL_RE.search(raw_fill_str) if raw_fill_str else None
+                if m_grad and m_grad.group(1) in gradient_fills:
+                    raw_fill_str = gradient_fills[m_grad.group(1)]
+                fill_resolved = _resolve_css_var(raw_fill_str, colors) if raw_fill_str else ""
+                stroke_resolved = _resolve_css_var(raw_stroke, colors) if raw_stroke else ""
+                stroke_rgba = _parse_color_rgba(stroke_resolved) if stroke_resolved else None
+                if tag not in ("line", "polyline") and fill_resolved:
+                    fill_rgba = _parse_color_rgba(fill_resolved)
                     if (
                         fill_rgba is not None
                         and fill_rgba[3] > 0.0
-                        and fill_str.strip().lower() not in ("#000000", "#000", "black")
+                        and (
+                            fill_resolved.strip().lower() not in ("#000000", "#000", "black")
+                            or stroke_rgba is None
+                            or stroke_rgba[3] <= 0.0
+                        )
                     ):
-                        fill = fill_str.strip()
-                stroke_rgba = _parse_color_rgba(raw_stroke) if raw_stroke else None
+                        fill = fill_resolved.strip()
                 if stroke_rgba is not None and stroke_rgba[3] > 0.0:
-                    stroke = raw_stroke.strip()
-                    lw = _parse_stroke_width(cur_style.stroke_width or None, 0.35) * MM_TO_PT
+                    stroke = stroke_resolved.strip()
+                    mat_scale = (
+                        1.0
+                        if el.attrib.get("vector-effect") == "non-scaling-stroke"
+                        else (math.hypot(mat[0], mat[1]) or 1.0)
+                    )
+                    lw = (
+                        _parse_stroke_width(cur_style.stroke_width or None, 0.35)
+                        * mat_scale
+                        * MM_TO_PT
+                    )
                     if cur_style.stroke_dasharray:
                         dash_pt = _parse_dasharray_pt(cur_style.stroke_dasharray)
                 elif not fill:

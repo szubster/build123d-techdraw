@@ -17,7 +17,7 @@ from build123d.topology import Shape
 from ezdxf.document import Drawing
 from ezdxf.filemanagement import new as new_dxf_document
 
-from build123d_techdraw.renderers.svg_elements import has_hidden_ancestor
+from build123d_techdraw.renderers.svg_elements import has_ancestor_class, has_hidden_ancestor
 
 if TYPE_CHECKING:
     from build123d_techdraw.core.sheet import DrawingSheet
@@ -137,10 +137,6 @@ class DXFRenderer:
             if is_hidden:
                 target_layer = "HIDDEN"
             elif any(
-                c in cls_list for c in ["border-main", "border-sub", "grid-ticks", "zone-text"]
-            ):
-                target_layer = "BORDER"
-            elif any(
                 c in cls_list
                 for c in [
                     "title-bg",
@@ -149,9 +145,15 @@ class DXFRenderer:
                     "tb-field-val",
                     "tb-field-val-bold",
                     "tb-field-val-sm",
+                    "template-title-block",
                 ]
-            ):
+            ) or has_ancestor_class(el, frozenset({"template-title-block"})):
                 target_layer = "TITLE_BLOCK"
+            elif any(
+                c in cls_list
+                for c in ["border-main", "border-sub", "grid-ticks", "zone-text", "template-border"]
+            ) or has_ancestor_class(el, frozenset({"template-border", "template-sheet"})):
+                target_layer = "BORDER"
             elif any(c in cls_list for c in ["line-center"]):
                 target_layer = "CENTER"
             elif any(c in cls_list for c in ["line-bend-up"]):
@@ -255,7 +257,9 @@ class DXFRenderer:
                     pt = se.Point(el.x or 0, el.y or 0) * el.transform
                     x = float(pt.x)
                     y = float(h_mm - pt.y)
-                    fs_mm = float(el.font_size or 2.8)
+                    fs_mm = float(el.font_size or 2.8) * (
+                        math.hypot(el.transform.a, el.transform.b) or 1.0
+                    )
 
                     # Extract rotation
                     a, b = el.transform.a, el.transform.b

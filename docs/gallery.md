@@ -1,6 +1,6 @@
 # Examples Gallery
 
-Explore all **13 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
+Explore all **14 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
 
 Regenerate every example locally with:
 
@@ -240,6 +240,25 @@ uv run python examples/generate_all.py
     </div>
     <div class="td-gallery-links">
       <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/builder_mode_bracket.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+    </div>
+  </div>
+</div>
+
+<div class="td-gallery-card">
+  <div class="td-gallery-media">
+    <img src="../assets/examples/custom_title_block_template.svg" alt="Custom Corporate Title Block Template">
+  </div>
+  <div class="td-gallery-body">
+    <h3>Custom Corporate Title Block Template</h3>
+    <p>Branded A3 SVG corporate template loaded via <code>SheetTemplate.from_svg</code> with theme-adapted frame lines, preserved brand emblem colors, dynamic <code>${...}</code> placeholders, and an ISO 5456-2 projection slot.</p>
+    <div class="td-gallery-meta">
+      <span class="td-badge">SheetTemplate</span>
+      <span class="td-badge">SVG / DXF</span>
+      <span class="td-badge">Placeholders</span>
+    </div>
+    <div class="td-gallery-links">
+      <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/custom_title_block_template.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+      <a href="../user-guide/sheets-and-views/#custom-corporate-title-blocks-sheet-templates">User Guide &rarr;</a>
     </div>
   </div>
 </div>

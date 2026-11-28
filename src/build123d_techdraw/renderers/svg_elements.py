@@ -23,3 +23,14 @@ def has_hidden_ancestor(el: Any) -> bool:
             return True
         parent = svg_property(parent, "parent")
     return False
+
+
+def has_ancestor_class(el: Any, class_names: frozenset[str]) -> bool:
+    """Return True if any ancestor group of ``el`` carries one of ``class_names``."""
+    parent = svg_property(el, "parent")
+    while parent:
+        p_cls = svg_property(parent, "class", "") or parent.values.get("class", "")
+        if p_cls and any(c in class_names for c in str(p_cls).split()):
+            return True
+        parent = svg_property(parent, "parent")
+    return False

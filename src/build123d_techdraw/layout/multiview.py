@@ -411,9 +411,14 @@ def add_standard_multiview(
     # Exclusion zone at bottom-right for title block and optional stacked BOM table
     has_bom = bool(sheet.bom_items) or any(c.label for c in extract_assembly_components(shape))
     bom_h = (5.5 + len(sheet.bom_items) * 5.2) if sheet.bom_items else 20.0
+    if sheet.template is not None:
+        tb_bb = sheet.template.title_block_bbox(sheet)
+        tb_h_excl = max(0.0, sheet.height_mm - sheet.bottom_margin - tb_bb[1])
+    else:
+        tb_h_excl = 36.0
     bottom_excl = (
         sheet.bottom_margin
-        + 36.0
+        + tb_h_excl
         + (bom_h + 2.0 if has_bom and sheet.bom_position == "above_title_block" else 0.0)
         + 16.0  # clearance for dimension lines and view labels
     )
