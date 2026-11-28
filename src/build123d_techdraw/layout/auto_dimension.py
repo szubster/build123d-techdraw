@@ -615,7 +615,7 @@ def auto_dimension_views(
     """Automatically dimension a set of orthographic views with canonical view de-duplication
     and ISO 129-1 / ASME Y14.5 collision-avoiding stacking.
 
-    When ``use_sdf=True`` (opt-in), builds a 2D Euclidean :class:`SheetDistanceField`
+    When `use_sdf=True` (opt-in), builds a 2D Euclidean `SheetDistanceField`
     (on WebGPU via JFA+1 when available, or exact CPU SciPy EDT fallback) and uses it to
     place stacked dimensions and hole callouts into truly clear concave/sheet pockets
     while avoiding contour and leader crossings.
@@ -1086,20 +1086,20 @@ def place_balloons_sdf(
     """Place dense BOM balloons around complex or concave parts using a 2D SDF.
 
     Args:
-        sheet: Target :class:`DrawingSheet`.
-        view: Optional :class:`SheetView` owning the targets (balloons are attached to it).
-        targets: Sequence of ``(item_no, (x, y))`` pairs in sheet mm (or model 2D mm when
-            ``coord_space="model"``).
-        gpu: Optional GPU override (``True`` / ``False`` / ``None`` auto).
-        radius_mm: Balloon circle radius in paper millimetres (default ``4.0``).
-        terminator: Leader terminator style (``"dot"`` or ``"arrow"``).
+        sheet: Target `DrawingSheet`.
+        view: Optional `SheetView` owning the targets (balloons are attached to it).
+        targets: Sequence of `(item_no, (x, y))` pairs in sheet mm (or model 2D mm when
+            `coord_space="model"`).
+        gpu: Optional GPU override (`True` / `False` / `None` auto).
+        radius_mm: Balloon circle radius in paper millimetres (default `4.0`).
+        terminator: Leader terminator style (`"dot"` or `"arrow"`).
         min_dist_mm: Minimum leader reach from target to balloon center (mm).
         max_dist_mm: Maximum initial search reach from target to balloon center (mm).
-        coord_space: Coordinate system of target coordinates (``"sheet"`` or ``"model"``).
-        sdf: Optional precomputed :class:`SheetDistanceField` updated in place.
+        coord_space: Coordinate system of target coordinates (`"sheet"` or `"model"`).
+        sdf: Optional precomputed `SheetDistanceField` updated in place.
 
     Returns:
-        List of placed :class:`BOMBalloon` annotations in the same order as ``targets``.
+        List of placed `BOMBalloon` annotations in the same order as `targets`.
     """
     if not targets:
         return []
@@ -1169,24 +1169,24 @@ def place_leaders_sdf(
     coord_space: Literal["sheet", "model"] = "sheet",
     sdf: SheetDistanceField | None = None,
 ) -> list[LeaderNote]:
-    """Place multiple :class:`LeaderNote` callouts cleanly using a 2D SDF with zero lint warnings.
+    """Place multiple `LeaderNote` callouts cleanly using a 2D SDF with zero lint warnings.
 
     Args:
-        sheet: Target :class:`DrawingSheet`.
-        view: Optional :class:`SheetView` owning the targets.
-        targets: Sequence of ``((x, y), text_or_lines)`` pairs in sheet mm (or model 2D mm
-            when ``coord_space="model"``).
-        gpu: Optional GPU override (``True`` / ``False`` / ``None`` auto).
-        shelf_length: Fixed horizontal shelf length (mm), or ``None`` to auto-size from text.
-        terminator: Leader terminator style (``"arrow"`` or ``"dot"``).
-        font_size: Leader text height in paper mm (default ``2.8``).
+        sheet: Target `DrawingSheet`.
+        view: Optional `SheetView` owning the targets.
+        targets: Sequence of `((x, y), text_or_lines)` pairs in sheet mm (or model 2D mm
+            when `coord_space="model"`).
+        gpu: Optional GPU override (`True` / `False` / `None` auto).
+        shelf_length: Fixed horizontal shelf length (mm), or `None` to auto-size from text.
+        terminator: Leader terminator style (`"arrow"` or `"dot"`).
+        font_size: Leader text height in paper mm (default `2.8`).
         min_dist_mm: Minimum leader reach from target to elbow (mm).
         max_dist_mm: Maximum initial search reach from target to elbow (mm).
-        coord_space: Coordinate system of target coordinates (``"sheet"`` or ``"model"``).
-        sdf: Optional precomputed :class:`SheetDistanceField` updated in place.
+        coord_space: Coordinate system of target coordinates (`"sheet"` or `"model"`).
+        sdf: Optional precomputed `SheetDistanceField` updated in place.
 
     Returns:
-        List of placed :class:`LeaderNote` annotations in the same order as ``targets``.
+        List of placed `LeaderNote` annotations in the same order as `targets`.
     """
     if not targets:
         return []

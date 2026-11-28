@@ -62,8 +62,8 @@ class BreakInfo:
     """A span removed from a view by a pair of break lines (ISO 128-3 interrupted view).
 
     ``interval`` is in absolute model coordinates along the view's horizontal (``"X"``) or
-    vertical (``"Y"``) axis, the same frame as :meth:`SheetView.to_sheet_x` /
-    :meth:`SheetView.to_sheet_y`. ``gap`` is the paper-space distance (mm) left between the two
+    vertical (``"Y"``) axis, the same frame as `SheetView.to_sheet_x` /
+    `SheetView.to_sheet_y`. ``gap`` is the paper-space distance (mm) left between the two
     break lines.
     """
 

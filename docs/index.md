@@ -40,7 +40,7 @@
 ## 🚀 Key Architectural Principles
 
 1. **Paper-Space Hybrid Vector Architecture:**
-   Annotations (dimensions, GD&T frames, title blocks, notes) never pollute the 3D CAD B-Rep kernel. 3D geometry is projected to 2D view vectors (exact OCCT or optional **WebGPU Visibility-Buffer HLR**), and all dimension lines and text are computed in true paper space ($mm$). Text heights ($2.5\text{ mm}$, $3.5\text{ mm}$) and arrowheads remain crisp and invariant regardless of view scale.
+   Annotations (dimensions, GD&T frames, title blocks, notes) never pollute the 3D CAD B-Rep kernel. 3D geometry is projected to 2D view vectors (exact OCCT or optional **WebGPU Visibility-Buffer HLR**), and all dimension lines and text are computed in true paper space (mm). Text heights ($2.5\text{ mm}$, $3.5\text{ mm}$) and arrowheads remain crisp and invariant regardless of view scale.
 
 2. **Optional WebGPU Shading, HLR & SDF Smart Layout:**
    Install `build123d-techdraw[gpu]` to unlock WGSL technical-illustration shaders (`ViewStyle.GOOCH`, `BLUEPRINT_SHADED`, `SHADED_WITH_EDGES`, `TOON`, `XRAY`) with 16-sample SSAO underneath exact vector edges, fast GPU visibility-buffer HLR for complex assemblies, and 2D Jump-Flooding Distance Fields (with automatic CPU SciPy EDT fallback) for collision-free annotation placement.
@@ -55,10 +55,11 @@
 
 ## ✨ Featured Preview: WebGPU Shaded + Vector-Edge Technical Views
 
-![Shaded Technical Views Drawing](assets/examples/shaded_technical_views.svg)
+![Shaded Technical Views Drawing](assets/examples/shaded_technical_views.svg#only-dark)
+![Shaded Technical Views Drawing](assets/examples/shaded_technical_views_white.svg#only-light)
 
 !!! tip "Explore More"
-    See all 12 runnable examples in the [Examples Gallery](gallery.md) or interact with a live 3D assembly directly in your browser on the [Interactive 3D HTML](user-guide/interactive-3d-html.md) page.
+    See all 15 runnable examples in the [Examples Gallery](gallery.md) or interact with a live 3D assembly directly in your browser on the [Interactive 3D HTML](user-guide/interactive-3d-html.md) page.
 
 ---
 
@@ -110,7 +111,8 @@ sheet.export_dxf("drawing.dxf")
 
 ### 🖼️ Generated Output Preview
 
-![Enclosure Base Blueprint](assets/examples/quickstart_enclosure.svg)
+![Enclosure Base Blueprint](assets/examples/quickstart_enclosure.svg#only-dark)
+![Enclosure Base Blueprint](assets/examples/quickstart_enclosure_white.svg#only-light)
 
 !!! tip "Runnable Examples"
     Complete runnable example scripts and their output files (SVG, vector PDF, and DXF) are provided in the repository's `examples/` directory. You can regenerate all drawings with `uv run python examples/generate_all.py`.

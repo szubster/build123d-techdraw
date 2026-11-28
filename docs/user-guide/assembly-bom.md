@@ -97,7 +97,8 @@ sheet.export_svg("assembly_drawing.svg")
 
 The rendered assembly drawing with populated BOM table and balloon callouts:
 
-![Assembly Drawing with BOM and Balloons](../assets/examples/assembly_drawing.svg)
+![Assembly Drawing with BOM and Balloons](../assets/examples/assembly_drawing.svg#only-dark)
+![Assembly Drawing with BOM and Balloons](../assets/examples/assembly_drawing_white.svg#only-light)
 
 !!! tip "Try It Yourself"
     Run the complete assembly script:

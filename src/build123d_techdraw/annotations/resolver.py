@@ -60,7 +60,7 @@ def resolve_point_3d(
 def stale_point_to_sheet(target: Any, view: SheetView) -> tuple[float, float] | None:
     """Return the last-known sheet position of a stale anchor in the view's *current* placement.
 
-    When ``target`` is a stale :class:`Anchor` with a remembered 3D model point, that point is
+    When `target` is a stale `Anchor` with a remembered 3D model point, that point is
     projected through ``view`` as it is now (after any ``locate``/``scale_to``), so stale
     annotations follow the view instead of staying at stale paper coordinates. Returns ``None``
     if ``target`` is not a stale anchor or no model point was ever resolved.
@@ -144,9 +144,9 @@ def resolve_circle_or_cylinder_to_sheet(
 def circle_from_resolved_anchor(
     anchor: Anchor, entity: Any, view: SheetView
 ) -> tuple[tuple[float, float], float, float]:
-    """Like :func:`resolve_circle_or_cylinder_to_sheet` for an anchor already resolved to ``entity``.
+    """Like `resolve_circle_or_cylinder_to_sheet` for an anchor already resolved to `entity`.
 
-    Lets callers that also need the anchor's point (via :meth:`Anchor.resolve`) avoid
+    Lets callers that also need the anchor's point (via `Anchor.resolve`) avoid
     resolving the anchor a second time.
     """
     if isinstance(entity, (bd.Edge, bd.Face)):

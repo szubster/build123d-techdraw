@@ -18,10 +18,10 @@ BBox2D = tuple[float, float, float, float]
 class Annotation(ABC):
     """Paper-space annotation rendered on top of a drawing sheet.
 
-    Subclasses implement :meth:`to_svg` and usually override :meth:`_attach_to_view` to resolve
-    anchors against the view before calling :meth:`_register`. Annotations that bind to 3D
-    topology override :meth:`_rebind_to_view` so ``SheetView.update_shape`` can re-resolve them,
-    and every annotation the linter should see overrides :meth:`bounding_box_2d`.
+    Subclasses implement `to_svg` and usually override `_attach_to_view` to resolve
+    anchors against the view before calling `_register`. Annotations that bind to 3D
+    topology override `_rebind_to_view` so `SheetView.update_shape` can re-resolve them,
+    and every annotation the linter should see overrides `bounding_box_2d`.
     """
 
     view: SheetView | None = None

@@ -7,6 +7,7 @@ The declarative `add_standard_multiview` function simplifies generating producti
 ## 🎯 How It Works
 
 Instead of calculating manual 2D coordinates for each view, `add_standard_multiview`:
+
 1. Calculates the unscaled 3D bounding box ($X, Y, Z$) of your model.
 2. Identifies the unscaled multi-view envelope for the requested views (Front, Top, Right, Isometric).
 3. If `scale="auto"`, calculates the maximum scale that fits the printable sheet area (factoring in margins and title block clearance) and selects the closest standard **ISO 5455 scale**.

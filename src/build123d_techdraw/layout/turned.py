@@ -177,12 +177,13 @@ def auto_dimension_turned_view(
     """Auto-dimension a longitudinal turned-part view using ISO 129-1 & DIN 509 conventions.
 
     Places:
-      1. Axis-of-symmetry long-dash-dot ``Centerline``.
-      2. Stacked ``HalfDiameterDimension``s crossing the axis of symmetry (external steps
-         on the external half, internal bores on the sectioned half when half-sectioned).
-      3. Stacked axial shoulder & overall length ``LinearDimension``s (10 mm + 7 mm tiers).
-      4. Automated ``ChamferCallout``s (deduplicated with ``Nx`` quantities).
-      5. Automated DIN 509 ``UndercutCallout``s for recognized relief grooves.
+
+    1. Axis-of-symmetry long-dash-dot ``Centerline``.
+    2. Stacked ``HalfDiameterDimension``s crossing the axis of symmetry (external steps
+       on the external half, internal bores on the sectioned half when half-sectioned).
+    3. Stacked axial shoulder & overall length ``LinearDimension``s (10 mm + 7 mm tiers).
+    4. Automated ``ChamferCallout``s (deduplicated with ``Nx`` quantities).
+    5. Automated DIN 509 ``UndercutCallout``s for recognized relief grooves.
     """
     target_shape = shape if shape is not None else view.shape
     if target_shape is None or view.sheet is None:

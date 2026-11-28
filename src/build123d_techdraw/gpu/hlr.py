@@ -194,7 +194,7 @@ class GPUHLRStats:
 
 @dataclass(frozen=True)
 class GPUHLRResult:
-    """Vector output of :func:`project_shape_gpu_hlr` in ``build123d.Drawing`` coordinates."""
+    """Vector output of `project_shape_gpu_hlr` in `build123d.Drawing` coordinates."""
 
     visible_polylines_2d: list[Polyline2D]
     hidden_polylines_2d: list[Polyline2D]
@@ -243,7 +243,7 @@ def resolve_hlr_backend(
     - ``"exact"``: always OCCT ``HLRBRep_Algo``.
     - ``"gpu"``: always GPU; raises if ``gpu=False`` or no wgpu adapter is available
       (``gpu=None`` is treated as an explicit GPU request).
-    - ``"auto"``: GPU when :func:`is_gpu_enabled` (``gpu`` / ``BUILD123D_TECHDRAW_GPU``)
+    - `"auto"`: GPU when `is_gpu_enabled` (`gpu` / `BUILD123D_TECHDRAW_GPU`)
       and the shape has at least ``face_threshold`` faces; otherwise OCCT.
     """
     if hlr not in _HLR_MODES:
@@ -997,7 +997,7 @@ def _assemble(
     *,
     raster_height: int = 0,
 ) -> GPUHLRResult:
-    """Build the :class:`GPUHLRResult` (SVG, viewBox, exact bounds, stats)."""
+    """Build the `GPUHLRResult` (SVG, viewBox, exact bounds, stats)."""
     pts = [*visible, *hidden]
     if pts:
         stacked = np.vstack(pts)

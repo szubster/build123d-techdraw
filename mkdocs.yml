@@ -73,7 +73,13 @@ plugins:
               warn_missing_types: false
 
 extra_css:
+  - https://unpkg.com/katex@0.16.22/dist/katex.min.css
   - stylesheets/extra.css
+
+extra_javascript:
+  - https://unpkg.com/katex@0.16.22/dist/katex.min.js
+  - https://unpkg.com/katex@0.16.22/dist/contrib/auto-render.min.js
+  - javascripts/katex.js
 
 nav:
   - Home: index.md

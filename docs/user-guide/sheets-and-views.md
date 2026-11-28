@@ -29,6 +29,7 @@ sheet = DrawingSheet(
 ### Centering Marks & Alphanumeric Grid Zones
 
 `DrawingSheet` automatically generates:
+
 - **Centering marks** at the midpoint of each border (ISO 5457).
 - **Alphanumeric grid zones** ($A$–$H$ vertically, $1$–$8$ horizontally) along the inner frame to facilitate coordinates referencing in large assemblies.
 

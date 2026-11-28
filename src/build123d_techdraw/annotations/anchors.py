@@ -38,7 +38,7 @@ def _radius_within_tolerance(target: float, candidate: float) -> bool:
 
 
 def _radius_ratio_ok(ref: float, candidate: float) -> bool:
-    """Whether two radii are within :data:`FINGERPRINT_RADIUS_MAX_RATIO` of each other."""
+    """Whether two radii are within `FINGERPRINT_RADIUS_MAX_RATIO` of each other."""
     lo, hi = sorted((abs(ref), abs(candidate)))
     if hi <= 0.0:
         return True
@@ -992,8 +992,8 @@ class Anchor:
     ) -> tuple[Any, tuple[float, float, float]]:
         """Resolve once against ``shape``, returning ``(entity, point_3d)``.
 
-        ``entity`` is what :meth:`resolve_entity` returns (``None`` when stale) and
-        ``point_3d`` is what :meth:`resolve_point_3d` returns. Use this when a caller
+        ``entity`` is what `resolve_entity` returns (`None` when stale) and
+        ``point_3d`` is what `resolve_point_3d` returns. Use this when a caller
         needs both, to avoid re-running the topology search.
         """
         ent = self.resolve_entity(shape, prefer_kind=prefer_kind)

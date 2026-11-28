@@ -97,7 +97,8 @@ sheet.export_pdf("shaded_sheet.pdf")
 
 ### Shaded Technical Views Showcase
 
-![Shaded Technical Views Drawing](../assets/examples/shaded_technical_views.svg)
+![Shaded Technical Views Drawing](../assets/examples/shaded_technical_views.svg#only-dark)
+![Shaded Technical Views Drawing](../assets/examples/shaded_technical_views_white.svg#only-light)
 
 <div class="td-shader-grid" markdown>
 
@@ -179,7 +180,8 @@ with BuildDrawing(SheetSize.A3_LANDSCAPE) as sheet:
     )
 ```
 
-![GPU Visibility-Buffer HLR Assembly Drawing](../assets/examples/gpu_hlr_assembly.svg)
+![GPU Visibility-Buffer HLR Assembly Drawing](../assets/examples/gpu_hlr_assembly.svg#only-dark)
+![GPU Visibility-Buffer HLR Assembly Drawing](../assets/examples/gpu_hlr_assembly_white.svg#only-light)
 
 Run the finned gearbox assembly example and wall-clock benchmark with `uv run python examples/gpu_hlr_assembly.py`.
 
@@ -217,7 +219,8 @@ sdf.render_heatmap_image().save("clearance_heatmap.png")
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../../assets/examples/sdf_smart_layout.svg" alt="SDF Smart Layout CNC Hydraulic Manifold">
+    <img src="../../assets/examples/sdf_smart_layout.svg#only-dark" alt="SDF Smart Layout CNC Hydraulic Manifold">
+    <img src="../../assets/examples/sdf_smart_layout_white.svg#only-light" alt="SDF Smart Layout CNC Hydraulic Manifold">
   </div>
   <div class="td-gallery-body">
     <h3>SDF-Placed Dimensions, Balloons & Leaders</h3>
@@ -226,7 +229,7 @@ sdf.render_heatmap_image().save("clearance_heatmap.png")
 </div>
 
 <div class="td-gallery-card">
-  <div class="td-gallery-media">
+  <div class="td-gallery-media td-dark-media">
     <img src="../../assets/examples/sdf_smart_layout_heatmap.png" alt="2D Euclidean Distance Field Clearance Heatmap">
   </div>
   <div class="td-gallery-body">
