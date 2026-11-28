@@ -1,8 +1,8 @@
 """OCCT-to-GPU triangle mesh tessellation and B-Rep/silhouette edge sampling.
 
-Both :func:`tessellate_shape` and :func:`sample_shape_edges` traverse assembly parts
-and faces in the exact same deterministic order so 1-based ``face_ids`` in
-:class:`TessellatedMesh` match ``face_id_a`` / ``face_id_b`` in :class:`SampledEdge`
+Both `tessellate_shape` and `sample_shape_edges` traverse assembly parts
+and faces in the exact same deterministic order so 1-based `face_ids` in
+`TessellatedMesh` match `face_id_a` / `face_id_b` in `SampledEdge`
 1-to-1 for GPU hidden-line removal (HLR) depth/ID buffer lookups.
 """
 
@@ -308,7 +308,7 @@ def tessellate_shape(
     angular_deflection: float = 0.2,
     split_sharp_edges_deg: float | None = 35.0,
 ) -> TessellatedMesh:
-    """Tessellate a build123d or OCCT shape into a GPU-ready :class:`TessellatedMesh`.
+    """Tessellate a build123d or OCCT shape into a GPU-ready `TessellatedMesh`.
 
     Uses ``BRepMesh_IncrementalMesh`` + ``BRep_Tool.Triangulation_s`` with analytical
     OCCT surface normals (falling back to area-weighted triangle normals at degenerate

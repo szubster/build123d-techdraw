@@ -1,6 +1,6 @@
 # Examples Gallery
 
-Explore all **14 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
+Explore all **15 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
 
 Regenerate every example locally with:
 
@@ -16,7 +16,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/shaded_technical_views.svg" alt="Shaded Technical Views">
+    <img src="../assets/examples/shaded_technical_views.svg#only-dark" alt="Shaded Technical Views">
+    <img src="../assets/examples/shaded_technical_views_white.svg#only-light" alt="Shaded Technical Views">
   </div>
   <div class="td-gallery-body">
     <h3>Shaded Technical Views</h3>
@@ -36,7 +37,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/interactive_3d_blueprint.svg" alt="Interactive 3D-in-2D Blueprint">
+    <img src="../assets/examples/interactive_3d_blueprint.svg#only-dark" alt="Interactive 3D-in-2D Blueprint">
+    <img src="../assets/examples/interactive_3d_blueprint_white.svg#only-light" alt="Interactive 3D-in-2D Blueprint">
   </div>
   <div class="td-gallery-body">
     <h3>Interactive 3D-in-2D HTML5 Blueprint</h3>
@@ -56,7 +58,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/gpu_hlr_assembly.svg" alt="GPU Visibility-Buffer HLR Assembly">
+    <img src="../assets/examples/gpu_hlr_assembly.svg#only-dark" alt="GPU Visibility-Buffer HLR Assembly">
+    <img src="../assets/examples/gpu_hlr_assembly_white.svg#only-light" alt="GPU Visibility-Buffer HLR Assembly">
   </div>
   <div class="td-gallery-body">
     <h3>GPU Visibility-Buffer HLR Assembly</h3>
@@ -75,7 +78,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/sdf_smart_layout.svg" alt="SDF Smart Layout CNC Hydraulic Manifold">
+    <img src="../assets/examples/sdf_smart_layout.svg#only-dark" alt="SDF Smart Layout CNC Hydraulic Manifold">
+    <img src="../assets/examples/sdf_smart_layout_white.svg#only-light" alt="SDF Smart Layout CNC Hydraulic Manifold">
   </div>
   <div class="td-gallery-body">
     <h3>SDF / Jump-Flooding Smart Layout</h3>
@@ -102,7 +106,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/turned_shaft.svg" alt="Turned Drive Spindle Half-Section Drawing">
+    <img src="../assets/examples/turned_shaft.svg#only-dark" alt="Turned Drive Spindle Half-Section Drawing">
+    <img src="../assets/examples/turned_shaft_white.svg#only-light" alt="Turned Drive Spindle Half-Section Drawing">
   </div>
   <div class="td-gallery-body">
     <h3>Turned Drive Spindle (Half-Section &amp; DIN 509)</h3>
@@ -121,7 +126,28 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/precision_flange.svg" alt="Precision Flange Drawing">
+    <img src="../assets/examples/sheet_metal_bracket.svg#only-dark" alt="Sheet Metal Bracket Flat Pattern Drawing">
+    <img src="../assets/examples/sheet_metal_bracket_white.svg#only-light" alt="Sheet Metal Bracket Flat Pattern Drawing">
+  </div>
+  <div class="td-gallery-body">
+    <h3>Sheet Metal Bracket (Flat Pattern &amp; Bend Schedule)</h3>
+    <p>Automated B-Rep unfolding via <code>FlatPatternLayout</code> with UP/DOWN bend lines, DIN 6935 bend allowances, multi-type punch markers, bend/punch tables, and 1:1 CNC laser/punch DXF export.</p>
+    <div class="td-gallery-meta">
+      <span class="td-badge">Flat Pattern</span>
+      <span class="td-badge">DIN 6935 K-Factor</span>
+      <span class="td-badge">CNC DXF</span>
+    </div>
+    <div class="td-gallery-links">
+      <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/sheet_metal_bracket.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+      <a href="../user-guide/sheets-and-views/#sheet-metal-flat-patterns-flatpatternview-flatpatternlayout">User Guide &rarr;</a>
+    </div>
+  </div>
+</div>
+
+<div class="td-gallery-card">
+  <div class="td-gallery-media">
+    <img src="../assets/examples/precision_flange.svg#only-dark" alt="Precision Flange Drawing">
+    <img src="../assets/examples/precision_flange_white.svg#only-light" alt="Precision Flange Drawing">
   </div>
   <div class="td-gallery-body">
     <h3>Precision Flange</h3>
@@ -139,7 +165,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/advanced_views.svg" alt="Advanced Views Drawing">
+    <img src="../assets/examples/advanced_views.svg#only-dark" alt="Advanced Views Drawing">
+    <img src="../assets/examples/advanced_views_white.svg#only-light" alt="Advanced Views Drawing">
   </div>
   <div class="td-gallery-body">
     <h3>Advanced Views (Section, Detail, Auxiliary, Break)</h3>
@@ -157,7 +184,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/stepped_bracket.svg" alt="Stepped Bracket Blueprint">
+    <img src="../assets/examples/stepped_bracket.svg#only-dark" alt="Stepped Bracket Blueprint">
+    <img src="../assets/examples/stepped_bracket_white.svg#only-light" alt="Stepped Bracket Blueprint">
   </div>
   <div class="td-gallery-body">
     <h3>Stepped Bracket (GD&amp;T &amp; Tolerances)</h3>
@@ -175,7 +203,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/assembly_drawing.svg" alt="Assembly BOM Drawing">
+    <img src="../assets/examples/assembly_drawing.svg#only-dark" alt="Assembly BOM Drawing">
+    <img src="../assets/examples/assembly_drawing_white.svg#only-light" alt="Assembly BOM Drawing">
   </div>
   <div class="td-gallery-body">
     <h3>Assembly BOM &amp; Balloons</h3>
@@ -193,7 +222,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/welded_frame_booklet.svg" alt="Welded Frame Booklet">
+    <img src="../assets/examples/welded_frame_booklet.svg#only-dark" alt="Welded Frame Booklet">
+    <img src="../assets/examples/welded_frame_booklet_white.svg#only-light" alt="Welded Frame Booklet">
   </div>
   <div class="td-gallery-body">
     <h3>Welded Frame Booklet</h3>
@@ -211,7 +241,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/quickstart_enclosure.svg" alt="Quickstart Enclosure Base">
+    <img src="../assets/examples/quickstart_enclosure.svg#only-dark" alt="Quickstart Enclosure Base">
+    <img src="../assets/examples/quickstart_enclosure_white.svg#only-light" alt="Quickstart Enclosure Base">
   </div>
   <div class="td-gallery-body">
     <h3>Quickstart Enclosure Base</h3>
@@ -229,7 +260,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/builder_mode_bracket.svg" alt="Builder Mode Bracket">
+    <img src="../assets/examples/builder_mode_bracket.svg#only-dark" alt="Builder Mode Bracket">
+    <img src="../assets/examples/builder_mode_bracket_white.svg#only-light" alt="Builder Mode Bracket">
   </div>
   <div class="td-gallery-body">
     <h3>Builder Mode Bracket</h3>
@@ -246,7 +278,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/custom_title_block_template.svg" alt="Custom Corporate Title Block Template">
+    <img src="../assets/examples/custom_title_block_template.svg#only-dark" alt="Custom Corporate Title Block Template">
+    <img src="../assets/examples/custom_title_block_template_white.svg#only-light" alt="Custom Corporate Title Block Template">
   </div>
   <div class="td-gallery-body">
     <h3>Custom Corporate Title Block Template</h3>
@@ -265,7 +298,8 @@ uv run python examples/generate_all.py
 
 <div class="td-gallery-card">
   <div class="td-gallery-media">
-    <img src="../assets/examples/algebraic_mode_bracket.svg" alt="Algebraic Mode Bracket">
+    <img src="../assets/examples/algebraic_mode_bracket.svg#only-dark" alt="Algebraic Mode Bracket">
+    <img src="../assets/examples/algebraic_mode_bracket_white.svg#only-light" alt="Algebraic Mode Bracket">
   </div>
   <div class="td-gallery-body">
     <h3>Algebraic Mode Bracket</h3>

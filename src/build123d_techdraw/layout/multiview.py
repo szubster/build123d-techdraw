@@ -306,47 +306,47 @@ def add_standard_multiview(
 ) -> MultiviewLayout:
     """Generate a standard orthographic multi-view layout on a drawing sheet.
 
-    Parameters
-    ----------
-    sheet:
-        The target DrawingSheet.
-    shape:
-        The 3D build123d part or assembly.
-    views:
-        List of ViewTypes to generate. Defaults to Front, Top, Right, Isometric.
-    layout:
-        Projection method used to arrange the views (ISO 5456-2):
+    Args:
+        sheet: Target `DrawingSheet`.
+        shape: 3D build123d part or assembly.
+        views: List of `ViewType` values to generate. Defaults to Front, Top, Right,
+            and Isometric.
+        layout: Projection method used to arrange the views (ISO 5456-2). Use
+            `'first_angle'` (default, ISO 128-3 / ISO 5456-2 "method E": Top view
+            below the Front view, Right view to the left, Left view to the right) or
+            `'third_angle'` (ASME Y14.3 / US "method A": Top view above the Front
+            view, Right view to the right, Left view to the left). The Isometric view
+            is placed in the free corner of the grid, and
+            `sheet.title_info.third_angle` is set to match.
+        scale: Explicit float scale (e.g. `0.5` for 1:2) or `'auto'` to fit the
+            available sheet area.
+        spacing: Spacing between views in paper millimeters.
+        center: Center of the multiview group in sheet coordinates. Defaults to the
+            sheet center.
+        show_hidden: Whether hidden lines are enabled for orthographic views.
+        show_labels: Whether view title labels are displayed.
+        show_scale_label: Whether view title labels display individual scale.
+        auto_dimensions: Whether to add overall bounding envelope dimensions
+            automatically (or `'smart'` / `'sdf'` for feature-aware dimensioning).
+        auto_centerlines: Whether to add automatic centerlines on symmetric views.
+        enforce_iso_scale: Snap `'auto'` scale to the nearest standard ISO 5455 ratio.
+        infer_threads: Infer standard metric/unified threads during auto-dimensioning.
+        parallel: Multi-view projection execution mode: `'auto'` (default, uses a
+            process-isolated worker pool when the shape is complex enough to offset
+            worker startup/IPC overhead, or when `BUILD123D_TECHDRAW_PARALLEL=1`),
+            `True` (always project views in parallel across worker processes when more
+            than one view is requested), or `False` (always sequential).
+        max_workers: Optional upper bound on worker processes when projecting in
+            parallel.
+        iso_style: Rendering style (`ViewStyle`) for the isometric view.
+        shading_dpi: Offscreen raster resolution (paper DPI) for shaded views.
+        color_by_part: Assign distinct engineering BOM colors per solid when shading.
+        part_colors: Optional explicit color sequence or label-to-color mapping.
+        ssao: Enable screen-space ambient occlusion for shaded views.
+        gpu: Optional GPU override (`True`, `False`, or `None` for auto-detection).
 
-        * ``'first_angle'`` (default) -- ISO 128-3 / ISO 5456-2 default
-          ("method E"): Top view **below** the Front view, Right view to the
-          **left** of it, Left view to its right.
-        * ``'third_angle'`` -- ASME Y14.3 / US default ("method A"): Top view
-          **above** the Front view, Right view to its **right**, Left view to
-          its left.
-
-        The Isometric view is placed in the free corner of the grid. The
-        projection symbol in the title block (``sheet.title_info.third_angle``)
-        is set to match the chosen method.
-    scale:
-        Explicit float scale (e.g. 0.5 for 1:2) or 'auto' to fit available sheet area.
-    spacing:
-        Spacing between views in paper millimeters.
-    center:
-        Center of the multiview group in sheet coordinates. Defaults to sheet center.
-    show_hidden:
-        Whether hidden lines are enabled for orthographic views.
-    show_scale_label:
-        Whether view title labels display individual scale.
-    auto_dimensions:
-        Whether to add overall bounding envelope dimensions automatically.
-    parallel:
-        Multi-view projection execution mode: ``'auto'`` (default, uses a
-        process-isolated worker pool when the shape is complex enough to offset
-        worker startup/IPC overhead, or when ``BUILD123D_TECHDRAW_PARALLEL=1``),
-        ``True`` (always project views in parallel across worker processes when
-        more than one view is requested), or ``False`` (always sequential).
-    max_workers:
-        Optional upper bound on worker processes when projecting in parallel.
+    Returns:
+        `MultiviewLayout` containing the created views and resolved scale metadata.
     """
     layout_key = layout.lower()
     if layout_key not in (FIRST_ANGLE, THIRD_ANGLE):
@@ -642,9 +642,9 @@ def _bom_material(component: Shape[Any]) -> str:
 def generate_assembly_bom(assembly: Shape[Any] | list[Shape[Any]]) -> list[BOMItem]:
     """Generate structured BOM table entries by grouping and counting assembly components.
 
-    Parts are grouped by their ``label`` (or shape class name if unlabeled). Part number
-    and material text come from :class:`PartInfo` (see :func:`set_part_info`); material
-    falls back to the shape's build123d ``material``.
+    Parts are grouped by their `label` (or shape class name if unlabeled). Part number
+    and material text come from `PartInfo` (see `set_part_info`); material falls back to
+    the shape's build123d `material`.
     """
     components = assembly if isinstance(assembly, list) else extract_assembly_components(assembly)
 
@@ -676,20 +676,18 @@ def add_assembly_bom_and_balloons(
 ) -> tuple[list[BOMItem], list[BOMBalloon]]:
     """Automatically populate sheet BOM items and place radiating balloon callouts on target view.
 
-    Parameters
-    ----------
-    sheet:
-        The target DrawingSheet.
-    assembly:
-        The Compound assembly containing child components.
-    target_view:
-        The SheetView (typically Isometric or Front) to place balloon callouts on.
-    balloon_distance:
-        Radial offset in paper mm from the component center to the balloon circle.
-    balloon_radius:
-        Radius of the balloon circle in paper mm.
-    balloon_terminator:
-        Terminator type at target: 'dot' (inside body) or 'arrow' (on edge).
+    Args:
+        sheet: Target `DrawingSheet`.
+        assembly: `Compound` assembly containing child components.
+        target_view: `SheetView` (typically Isometric or Front) to place balloon callouts on.
+        balloon_distance: Radial offset in paper mm from the component center to the
+            balloon circle.
+        balloon_radius: Radius of the balloon circle in paper mm.
+        balloon_terminator: Terminator type at target: `'dot'` (inside body) or
+            `'arrow'` (on edge).
+
+    Returns:
+        Tuple of `(bom_items, balloons)` placed on the sheet.
     """
     components = extract_assembly_components(assembly)
     bom_items = generate_assembly_bom(assembly)

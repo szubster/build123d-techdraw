@@ -1,12 +1,11 @@
 """2D Euclidean Distance-Field (SDF) sheet occupancy and Jump Flooding Algorithm (JFA).
 
-Rasterizes a :class:`~build123d_techdraw.core.sheet.DrawingSheet` into a high-resolution
-binary obstacle mask — including exact projected 2D view geometry contours (so concave
-L/C/T-shaped parts expose true whitespace pockets instead of coarse AABBs), margins,
-ISO 7200 title block, revision/BOM tables, view labels, and existing annotations — and
-computes an exact millimeter clearance field via a WebGPU (WGSL) Jump Flooding Algorithm
-(JFA+1) compute shader, with automatic exact CPU fallback via
-:func:`scipy.ndimage.distance_transform_edt`.
+Rasterizes a `DrawingSheet` into a high-resolution binary obstacle mask — including exact
+projected 2D view geometry contours (so concave L/C/T-shaped parts expose true whitespace
+pockets instead of coarse AABBs), margins, ISO 7200 title block, revision/BOM tables,
+view labels, and existing annotations — and computes an exact millimeter clearance field
+via a WebGPU (WGSL) Jump Flooding Algorithm (JFA+1) compute shader, with automatic exact
+CPU fallback via `scipy.ndimage.distance_transform_edt`.
 """
 
 from __future__ import annotations
@@ -354,8 +353,8 @@ def compute_distance_field_from_mask(
 ) -> tuple[NDArray[np.float32], BackendName]:
     """Compute a 2D millimeter distance field from a boolean ``(H, W)`` obstacle mask.
 
-    Uses the WebGPU JFA+1 compute shader when :func:`is_gpu_enabled` returns ``True``
-    and falls back to exact CPU :func:`scipy.ndimage.distance_transform_edt` otherwise.
+    Uses the WebGPU JFA+1 compute shader when `is_gpu_enabled` returns `True`
+    and falls back to exact CPU `scipy.ndimage.distance_transform_edt` otherwise.
     """
     if resolution_px_per_mm <= 0.0:
         raise ValueError(f"resolution_px_per_mm must be positive, got {resolution_px_per_mm}.")
@@ -457,7 +456,7 @@ def _sheet_revision_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
 
 
 def _sheet_bom_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
-    """Return the BOM table bounding box matching :meth:`DrawingSheet.to_svg`."""
+    """Return the BOM table bounding box matching `DrawingSheet.to_svg`."""
     if not sheet.bom_items:
         return None
     width = 175.0
@@ -1415,17 +1414,18 @@ def compute_sheet_sdf(
     include_notes: bool = True,
     geometry_stroke_mm: float = 0.8,
 ) -> SheetDistanceField:
-    """Build a 2D Euclidean clearance field (:class:`SheetDistanceField`) for ``sheet``.
+    """Build a 2D Euclidean clearance field (`SheetDistanceField`) for `sheet`.
 
     Rasterizes:
+
     - Sheet border / margin exclusion bands,
     - ISO 7200 title block, revision table, BOM table, and general notes block,
-    - Exact projected 2D geometry contours and solid silhouettes of every ``SheetView``,
+    - Exact projected 2D geometry contours and solid silhouettes of every `SheetView`,
     - View title labels and existing annotations' bounding boxes.
 
     Computes Euclidean millimeter clearance on GPU via WGSL Jump Flooding (JFA+1) when
-    ``is_gpu_enabled(gpu)`` is ``True``, seamlessly falling back to exact CPU SciPy EDT
-    when ``gpu=False`` or ``[gpu]`` is unavailable.
+    `is_gpu_enabled(gpu)` is `True`, seamlessly falling back to exact CPU SciPy EDT
+    when `gpu=False` or `[gpu]` is unavailable.
     """
     if resolution_px_per_mm <= 0.0:
         raise ValueError(f"resolution_px_per_mm must be positive, got {resolution_px_per_mm}.")

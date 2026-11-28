@@ -7,7 +7,7 @@
   --td-card-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
   --td-badge-bg: rgba(37, 99, 235, 0.1);
   --td-badge-fg: #1d4ed8;
-  --td-media-bg: #0d1929;
+  --td-media-bg: #ffffff;
 }
 
 [data-md-color-scheme="slate"] {
@@ -60,7 +60,7 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  background: var(--td-media-bg);
+  background: #0d1929;
   padding: 0.35rem;
   display: block;
 }
@@ -115,6 +115,10 @@
   background: var(--td-media-bg);
   border-bottom: 1px solid var(--td-card-border);
   overflow: hidden;
+}
+
+.td-gallery-media.td-dark-media {
+  background: #0d1929;
 }
 
 .td-gallery-media img {
@@ -177,7 +181,7 @@
   border: 1px solid var(--td-card-border);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--td-media-bg);
+  background: #0d1929;
   box-shadow: var(--td-card-shadow);
 }
 
@@ -224,4 +228,8 @@
 
 .td-fullscreen-btn:hover {
   opacity: 0.9;
+}
+
+.md-typeset table:not([class]) td:first-child code {
+  white-space: nowrap;
 }

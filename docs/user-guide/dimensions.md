@@ -1,6 +1,6 @@
 # Dimensions & Text Annotations
 
-`build123d-techdraw` renders all dimensions in **true 2D paper space ($mm$)**.
+`build123d-techdraw` renders all dimensions in **true 2D paper space (mm)**.
 
 ---
 
@@ -49,7 +49,7 @@ layout.front.dim_aligned(
 )
 ```
 
-### 4. Radial Dimensions ($R$)
+### 4. Radial Dimensions (R)
 
 ```python
 # Radial dimension pointing to a fillet or round
@@ -61,7 +61,7 @@ sheet.add_radial_dimension(
 )
 ```
 
-### 5. Diameter Dimensions ($\varnothing$)
+### 5. Diameter Dimensions (⌀)
 
 ```python
 # Full diametral dimension with leader shelf

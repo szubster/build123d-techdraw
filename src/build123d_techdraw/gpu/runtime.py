@@ -180,15 +180,17 @@ def is_gpu_enabled(gpu: bool | None = None) -> bool:
     """Resolve whether GPU acceleration should be used for an operation.
 
     Resolution order:
-    1. ``gpu=False`` -> always returns ``False`` without probing adapters.
-    2. ``gpu=True`` -> requires ``wgpu`` and a working adapter; raises
-       :class:`ImportError` if ``wgpu`` is not installed or :class:`RuntimeError`
+
+    1. `gpu=False` -> always returns `False` without probing adapters.
+    2. `gpu=True` -> requires `wgpu` and a working adapter; raises
+       `ImportError` if `wgpu` is not installed or `RuntimeError`
        if no adapter is available.
-    3. ``gpu=None`` -> consults ``BUILD123D_TECHDRAW_GPU``:
-       - ``"0"`` / ``"false"`` / ``"off"`` / ``"no"`` -> ``False``
-       - ``"1"`` / ``"true"`` / ``"on"`` / ``"yes"`` -> require GPU (same as ``gpu=True``)
-       - unset / empty / ``"auto"`` -> ``True`` iff ``is_gpu_installed()`` and
-         ``is_gpu_available()``.
+    3. `gpu=None` -> consults `BUILD123D_TECHDRAW_GPU`:
+
+        - `"0"` / `"false"` / `"off"` / `"no"` -> `False`
+        - `"1"` / `"true"` / `"on"` / `"yes"` -> require GPU (same as `gpu=True`)
+        - unset / empty / `"auto"` -> `True` iff `is_gpu_installed()` and
+          `is_gpu_available()`.
     """
     if gpu is False:
         return False

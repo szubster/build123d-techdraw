@@ -2,7 +2,7 @@
 
 Coordinate conventions
 ----------------------
-Given ``(look_from, look_up)`` matching :data:`build123d_techdraw.core.view.VIEW_VECTORS`:
+Given `(look_from, look_up)` matching `build123d_techdraw.core.view.VIEW_VECTORS`:
 
 - ``eye_dir = normalize(look_from)`` points from the model toward the camera.
 - ``forward = -eye_dir`` is the camera viewing direction (into the scene).
@@ -12,7 +12,7 @@ Given ``(look_from, look_up)`` matching :data:`build123d_techdraw.core.view.VIEW
 Matrices use standard mathematical row-major layout in NumPy (``clip = view_proj @ p``)
 with WebGPU/Vulkan clip-space depth ``z in [0, 1]`` (``0`` at ``z_near``, ``1`` at ``z_far``)
 and ``+y`` upward in NDC (mapping ``+up`` to the top of rendered raster images, matching
-SVG ``<image>`` top-down pixel coordinates). Use :meth:`OrthoCamera.uniform_view_proj`
+SVG ``<image>`` top-down pixel coordinates). Use `OrthoCamera.uniform_view_proj`
 when uploading ``mat4x4<f32>`` uniforms to WGSL (column-major memory order).
 """
 
@@ -141,7 +141,7 @@ def _build_ortho_camera(
     *,
     padding_mm: float = 0.0,
 ) -> OrthoCamera:
-    """Build an :class:`OrthoCamera` tightly framing ``sample_points``."""
+    """Build an `OrthoCamera` tightly framing `sample_points`."""
     if width_px <= 0 or height_px <= 0:
         raise ValueError(f"Viewport dimensions must be positive, got ({width_px}, {height_px}).")
     if padding_mm < 0.0:
@@ -233,8 +233,8 @@ def compute_ortho_camera(
 ) -> OrthoCamera:
     """Compute an orthographic WebGPU camera framing the 3D AABB ``[bbox_min, bbox_max]``.
 
-    The camera basis matches ``build123d.Drawing(shape, look_from=..., look_up=...)`` and
-    :data:`build123d_techdraw.core.view.VIEW_VECTORS` so rasterized GPU views align
+    The camera basis matches `build123d.Drawing(shape, look_from=..., look_up=...)` and
+    `build123d_techdraw.core.view.VIEW_VECTORS` so rasterized GPU views align
     pixel-for-pixel with projected vector views.
     """
     x0, y0, z0 = (float(bbox_min[0]), float(bbox_min[1]), float(bbox_min[2]))
@@ -273,7 +273,7 @@ def compute_ortho_camera_for_points(
 ) -> OrthoCamera:
     """Compute an orthographic WebGPU camera tightly framing a ``(N, 3)`` 3D point cloud.
 
-    Prefer this over :func:`compute_ortho_camera` for isometric or angled views of
+    Prefer this over `compute_ortho_camera` for isometric or angled views of
     non-box shapes (cylinders, L-brackets, assemblies) when exact tight alignment
     with ``build123d.Drawing.visible_lines.bounding_box()`` is required.
     """

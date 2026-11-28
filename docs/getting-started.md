@@ -146,7 +146,8 @@ sheet.export_dxf("bracket.dxf")
 
 Here is the rendered SVG output produced by the script above:
 
-![Stepped Bracket Blueprint](assets/examples/stepped_bracket.svg)
+![Stepped Bracket Blueprint](assets/examples/stepped_bracket.svg#only-dark)
+![Stepped Bracket Blueprint](assets/examples/stepped_bracket_white.svg#only-light)
 
 !!! tip "Try It Yourself"
     You can run this complete script directly from the repository:

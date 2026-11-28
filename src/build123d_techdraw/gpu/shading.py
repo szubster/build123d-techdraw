@@ -3,7 +3,7 @@
 A shaded view is rendered offscreen with ``wgpu`` in three passes:
 
 1. **Geometry G-buffer**: the tessellated B-Rep is rasterized orthographically with the
-   :class:`~build123d_techdraw.gpu.camera.OrthoCamera` basis used by ``build123d.Drawing``,
+   `OrthoCamera` basis used by `build123d.Drawing`,
    writing per-part albedo (``rgba8unorm``), view-space normals (``rgba16float``) and
    ``depth32float``. X-ray views instead accumulate Fresnel-weighted coverage of *every*
    surface layer with additive blending, so internal bores show through.
@@ -12,7 +12,7 @@ A shaded view is rendered offscreen with ``wgpu`` in three passes:
 3. **Composite**: one style-specific lighting pass per theme (Gooch, toon, blueprint, ...).
 
 The frame is supersampled and box-filtered (premultiplied alpha) into a transparent RGBA
-:class:`PIL.Image.Image`. :meth:`ShadedRender.to_svg` places it in the view's local
+`PIL.Image.Image`. `ShadedRender.to_svg` places it in the view's local
 ``build123d.Drawing`` coordinates, so it can be drawn *before* ``#layer_visible`` and the exact
 vector outlines stay sharp on top. ``wgpu`` is imported lazily: this module stays importable
 without the ``gpu`` extra.
@@ -70,7 +70,7 @@ class ViewStyle(Enum):
 
     @classmethod
     def coerce(cls, value: ViewStyle | str) -> ViewStyle:
-        """Return ``value`` as a :class:`ViewStyle`, accepting its case-insensitive string value."""
+        """Return `value` as a `ViewStyle`, accepting its case-insensitive string value."""
         if isinstance(value, ViewStyle):
             return value
         try:
@@ -81,7 +81,7 @@ class ViewStyle(Enum):
 
 
 class ShadingKwargs(TypedDict, total=False):
-    """Optional shading keywords accepted by view factories (see :func:`render_shaded_view`)."""
+    """Optional shading keywords accepted by view factories (see `render_shaded_view`)."""
 
     style: ViewStyle | str
     shading_dpi: int
@@ -516,7 +516,7 @@ fn fs_xray_composite(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f3
 
 @dataclass(frozen=True)
 class ShadedRender:
-    """Result of :func:`render_shaded_view`: one transparent raster per requested theme.
+    """Result of `render_shaded_view`: one transparent raster per requested theme.
 
     ``rect`` is ``(u_min, v_min, u_max, v_max)`` in model millimetres on the
     ``build123d.Drawing`` projection plane (``u`` along the view's right axis, ``v`` along its
@@ -589,7 +589,7 @@ def resolve_part_colors(
     """Return ``(P, 4)`` RGBA per part; alpha ``1`` marks an explicit colour, ``0.5`` the theme default.
 
     ``part_colors`` may be a sequence (cycled by part index) or a mapping of part label to colour.
-    Parts without an explicit colour use :data:`ENGINEERING_BOM_PALETTE` when ``color_by_part`` is
+    Parts without an explicit colour use `ENGINEERING_BOM_PALETTE` when `color_by_part` is
     set, otherwise the style's theme colour.
     """
     out = np.zeros((len(part_names), 4), dtype=np.float32)
@@ -928,13 +928,13 @@ def render_shaded_view(
     """Render a transparent technical-illustration raster of ``shape`` with ``wgpu``.
 
     Args:
-        shape: build123d shape (``Part``, ``Solid``, multi-part ``Compound``) or a pre-built
-            :class:`~build123d_techdraw.gpu.mesh.TessellatedMesh`.
-        look_from, look_up: Camera vectors, as in ``build123d.Drawing`` / ``VIEW_VECTORS``.
-        style: Any shaded :class:`ViewStyle` (``WIREFRAME`` has nothing to render).
+        shape: build123d shape (`Part`, `Solid`, multi-part `Compound`) or a pre-built
+            `TessellatedMesh`.
+        look_from, look_up: Camera vectors, as in `build123d.Drawing` / `VIEW_VECTORS`.
+        style: Any shaded `ViewStyle` (`WIREFRAME` has nothing to render).
         shading_dpi: Raster resolution in pixels per inch of *paper*; the longest side is
-            capped at ``max_size_px`` so renders stay fast and memory-light.
-        color_by_part: Colour each solid of an assembly from :data:`ENGINEERING_BOM_PALETTE`.
+            capped at `max_size_px` so renders stay fast and memory-light.
+        color_by_part: Colour each solid of an assembly from `ENGINEERING_BOM_PALETTE`.
         part_colors: Explicit colours per part, by index (sequence) or part label (mapping).
         ssao: Enable screen-space ambient occlusion (ignored by ``XRAY``).
         gpu: ``None`` uses the GPU unless ``BUILD123D_TECHDRAW_GPU=0``; ``False`` is an error.

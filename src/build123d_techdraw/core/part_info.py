@@ -2,7 +2,7 @@
 
 build123d already carries ``label`` (BOM description) and ``material`` (a typed
 ``FinishedMaterial``) on every shape. It has no field for a part number or a free-text
-material specification, so this module attaches a frozen :class:`PartInfo` to a shape.
+material specification, so this module attaches a frozen `PartInfo` to a shape.
 This is the only place that reads or writes that attribute.
 
 The attribute lives in the shape's ``__dict__``, so it survives ``copy``/``deepcopy``
@@ -38,6 +38,6 @@ def set_part_info(shape: Shape[Any], info: PartInfo) -> None:
 
 
 def get_part_info(shape: Shape[Any]) -> PartInfo | None:
-    """Return the BOM metadata attached with :func:`set_part_info`, if any."""
+    """Return the BOM metadata attached with `set_part_info`, if any."""
     info = shape.__dict__.get(_PART_INFO_ATTR)
     return info if isinstance(info, PartInfo) else None
