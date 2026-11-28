@@ -1,14 +1,13 @@
 """ISO 5457 drawing sheets, standard sizes, borders, and coordinate grids."""
 
+from __future__ import annotations
+
 import os
 from collections.abc import Iterable, Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Self
 
 import build123d as bd
-
-if TYPE_CHECKING:
-    from build123d_techdraw.layout.sheet_metal import SheetMetalLayout
 
 from build123d_techdraw.annotations.base import Annotation
 from build123d_techdraw.annotations.callouts import (
@@ -82,6 +81,9 @@ from build123d_techdraw.gpu.shading import PartColors, ViewStyle
 from build123d_techdraw.layout.linter import LintIssue, run_sheet_lint
 from build123d_techdraw.renderers.theme import Theme, generate_theme_css
 
+if TYPE_CHECKING:
+    from build123d_techdraw.layout.sheet_metal import SheetMetalLayout
+
 SheetItem = SheetDirective | SheetView | TitleBlockInfo | Annotation
 """Anything ``DrawingSheet.add`` accepts (besides iterables of these)."""
 
@@ -128,7 +130,7 @@ class SheetSize(Enum):
         return self.value[1]
 
     @classmethod
-    def coerce(cls, value: "SheetSize | str") -> "SheetSize":
+    def coerce(cls, value: SheetSize | str) -> SheetSize:
         """Coerce a SheetSize enum or case-insensitive string into a SheetSize."""
         if isinstance(value, cls):
             return value
