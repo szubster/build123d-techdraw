@@ -15,6 +15,7 @@ from build123d_techdraw.annotations.callouts import (
     SectionCuttingLine,
     StepBadge,
     ThreadCallout,
+    UndercutCallout,
     WeldingSymbol,
     WeldType,
 )
@@ -29,6 +30,7 @@ from build123d_techdraw.annotations.dimensions import (
     ChainDimensionGroup,
     DiameterDimension,
     DimensionType,
+    HalfDiameterDimension,
     LinearDimension,
     OrdinateDimension,
     OrdinateDimensionGroup,
@@ -60,6 +62,13 @@ from build123d_techdraw.annotations.threads import (
     get_thread_spec,
     list_standard_threads,
 )
+from build123d_techdraw.annotations.undercuts import (
+    DIN509Spec,
+    get_din509_spec,
+    list_din509_undercuts,
+    match_din509_undercut,
+    recommend_din509_undercut,
+)
 from build123d_techdraw.builder import (
     AlignedSectionView,
     AssemblyBOM,
@@ -71,6 +80,7 @@ from build123d_techdraw.builder import (
     DetailView,
     FrontView,
     GeneralNotes,
+    HalfSectionView,
     IsometricView,
     LeftView,
     OffsetSectionView,
@@ -81,6 +91,7 @@ from build123d_techdraw.builder import (
     StandardMultiview,
     TitleBlock,
     TopView,
+    TurnedPartLayout,
     View,
 )
 from build123d_techdraw.core.booklet import DrawingBooklet
@@ -110,11 +121,23 @@ from build123d_techdraw.layout.multiview import (
     add_standard_multiview,
     generate_assembly_bom,
 )
+from build123d_techdraw.layout.turned import (
+    TurnedLayout,
+    add_turned_part_views,
+    auto_dimension_turned_view,
+)
 from build123d_techdraw.recognizers.features import (
     RecognizedBoltCircle,
     RecognizedHole,
     recognize_bolt_circles,
     recognize_holes,
+)
+from build123d_techdraw.recognizers.turned import (
+    RecognizedChamfer,
+    RecognizedShaftSegment,
+    RecognizedTurnedPart,
+    RecognizedUndercut,
+    recognize_turned_part,
 )
 from build123d_techdraw.renderers.dxf import DXFRenderer
 from build123d_techdraw.renderers.html import (
@@ -153,6 +176,7 @@ __all__ = [
     "ChainDimensionGroup",
     "ChamferCallout",
     "CosmeticThread",
+    "DIN509Spec",
     "DXFRenderer",
     "DatumFeature",
     "DatumFeatureSymbol",
@@ -170,6 +194,8 @@ __all__ = [
     "GeneralNotes",
     "HLRMode",
     "HTMLRenderer",
+    "HalfDiameterDimension",
+    "HalfSectionView",
     "HoleCallout",
     "IsometricView",
     "LeaderNote",
@@ -188,7 +214,11 @@ __all__ = [
     "RawSVG",
     "RearView",
     "RecognizedBoltCircle",
+    "RecognizedChamfer",
     "RecognizedHole",
+    "RecognizedShaftSegment",
+    "RecognizedTurnedPart",
+    "RecognizedUndercut",
     "Revision",
     "RevisionEntry",
     "RightView",
@@ -215,6 +245,9 @@ __all__ = [
     "TitleBlockInfo",
     "Tolerance",
     "TopView",
+    "TurnedLayout",
+    "TurnedPartLayout",
+    "UndercutCallout",
     "View",
     "ViewStyle",
     "ViewType",
@@ -222,7 +255,9 @@ __all__ = [
     "WeldingSymbol",
     "add_assembly_bom_and_balloons",
     "add_standard_multiview",
+    "add_turned_part_views",
     "auto_cosmetic_threads",
+    "auto_dimension_turned_view",
     "calculate_auto_scale",
     "export_interactive_html",
     "find_closest_iso_scale",
@@ -232,17 +267,22 @@ __all__ = [
     "format_iso_scale",
     "generate_assembly_bom",
     "get_clearance_hole",
+    "get_din509_spec",
     "get_part_info",
     "get_tap_drill",
     "get_thread_spec",
     "gpu_info",
     "is_gpu_available",
     "is_gpu_enabled",
+    "list_din509_undercuts",
     "list_standard_threads",
+    "match_din509_undercut",
     "project_shape_gpu_hlr",
     "project_shape_to_svg_fragment",
     "recognize_bolt_circles",
     "recognize_holes",
+    "recognize_turned_part",
+    "recommend_din509_undercut",
     "render_interactive_html",
     "render_projection_cone_svg",
     "run_sheet_lint",

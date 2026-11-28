@@ -1162,7 +1162,7 @@ def _parse_svg_scene(
                 lw = 0.20 * MM_TO_PT
                 dash_pt = (3.0, 2.0)
             elif is_hatch:
-                stroke = colors.line_visible
+                stroke = None if raw_stroke.strip().lower() == "none" else colors.line_visible
                 lw = 0.35 * MM_TO_PT
                 # Open <line>/<polyline> background edges inside section views are stroke-only.
                 if tag not in ("line", "polyline"):

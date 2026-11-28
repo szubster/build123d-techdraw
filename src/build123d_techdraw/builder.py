@@ -24,6 +24,7 @@ from build123d_techdraw.core.view import (
     project_aligned_section_to_view,
     project_auxiliary_view,
     project_detail_to_view,
+    project_half_section_to_view,
     project_offset_section_to_view,
     project_section_to_view,
     project_shape_to_view,
@@ -35,6 +36,7 @@ from build123d_techdraw.layout.multiview import (
     add_assembly_bom_and_balloons,
     add_standard_multiview,
 )
+from build123d_techdraw.layout.turned import TurnedLayout, add_turned_part_views
 
 
 class ViewProjectionKwargs(ShadingKwargs, total=False):
@@ -604,6 +606,57 @@ class SectionView(View):
         pass
 
 
+class HalfSectionView(View):
+    """ISO 128-3 half-section view (one half sectioned & hatched, opposite half external)."""
+
+    def __new__(
+        cls,
+        shape: Any,
+        cutting_plane: bd.Plane,
+        center: tuple[float, float] = (150.0, 150.0),
+        scale: float | str = 1.0,
+        section_half: str = "top",
+        view_label: str | None = "HALF SECTION",
+        view_label_y: float | None = None,
+        model_origin: tuple[float, float] | None = None,
+        sheet: DrawingSheet | None = None,
+        align_to: AlignSpec | None = None,
+        show_background: bool = True,
+        enforce_iso_scale: bool = True,
+        hatch: str = "steel",
+        hatch_pitch: float = 4.0,
+        hatch_angle: float = 45.0,
+    ) -> HalfSectionView:
+        calc_scale = _resolve_view_scale(
+            shape=shape,
+            view_type=ViewType.SECTION,
+            scale=scale,
+            sheet=sheet,
+            enforce_iso_scale=enforce_iso_scale,
+        )
+        view = project_half_section_to_view(
+            shape=shape,
+            cutting_plane=cutting_plane,
+            center_x=center[0],
+            center_y=center[1],
+            scale=calc_scale,
+            section_half=section_half,
+            view_label=view_label,
+            view_label_y=view_label_y,
+            model_origin=model_origin,
+            show_background=show_background,
+            hatch=hatch,
+            hatch_pitch=hatch_pitch,
+            hatch_angle=hatch_angle,
+        )
+        return _finalize_section_view(  # type: ignore[no-any-return]
+            cls, view, shape, enforce_iso_scale, align_to, sheet
+        )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+
 class OffsetSectionView(View):
     """2D stepped/offset section cut along a multi-jog cutting path."""
 
@@ -932,6 +985,76 @@ class StandardMultiview(MultiviewLayout):
         pass
 
     def __enter__(self) -> StandardMultiview:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: types.TracebackType | None,
+    ) -> None:
+        pass
+
+
+class TurnedPartLayout(TurnedLayout):
+    """Generates ISO turned/shaft drafting layout; supports both Builder and Algebraic modes."""
+
+    def __new__(
+        cls,
+        shape: bd.Solid | bd.Compound | Any,
+        sheet: DrawingSheet | None = None,
+        section_mode: str = "auto",
+        section_half: str = "top",
+        include_end_view: bool | str = "auto",
+        scale: float | str = "auto",
+        spacing: float = 42.0,
+        center: tuple[float, float] | None = None,
+        show_labels: bool = True,
+        show_hidden: bool = False,
+        auto_dimensions: bool = True,
+        half_diameters: bool = True,
+        tolerance: str | None = None,
+        hatch: str = "steel",
+        hatch_pitch: float = 4.0,
+        hatch_angle: float = 45.0,
+        enforce_iso_scale: bool = True,
+    ) -> TurnedPartLayout:
+        target_sheet = sheet or CURRENT_SHEET.get()
+        created_detached = False
+        if target_sheet is None:
+            target_sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+            created_detached = True
+
+        tl = add_turned_part_views(
+            sheet=target_sheet,
+            shape=shape,
+            section_mode=section_mode,
+            section_half=section_half,
+            include_end_view=include_end_view,
+            scale=scale,
+            spacing=spacing,
+            center=center,
+            show_labels=show_labels,
+            show_hidden=show_hidden,
+            auto_dimensions=auto_dimensions,
+            half_diameters=half_diameters,
+            tolerance=tolerance,
+            hatch=hatch,
+            hatch_pitch=hatch_pitch,
+            hatch_angle=hatch_angle,
+            enforce_iso_scale=enforce_iso_scale,
+        )
+        tl.__class__ = cls
+        if created_detached:
+            for v in tl.views.values():
+                v.sheet = None
+            tl.sheet = None  # type: ignore[assignment]
+        return tl  # type: ignore[return-value]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def __enter__(self) -> TurnedPartLayout:
         return self
 
     def __exit__(

@@ -15,6 +15,7 @@ from build123d_techdraw.annotations.callouts import (
     LeaderNote,
     SectionCuttingLine,
     ThreadCallout,
+    UndercutCallout,
     WeldingSymbol,
     WeldType,
 )
@@ -27,6 +28,7 @@ from build123d_techdraw.annotations.dimensions import (
     AngularDimension,
     DiameterDimension,
     DimensionType,
+    HalfDiameterDimension,
     LinearDimension,
     OrdinateDimension,
     RadialDimension,
@@ -61,6 +63,7 @@ from build123d_techdraw.core.view import (
     project_aligned_section_to_view,
     project_auxiliary_view,
     project_detail_to_view,
+    project_half_section_to_view,
     project_offset_section_to_view,
     project_section_to_view,
     project_shape_to_view,
@@ -489,6 +492,40 @@ class DrawingSheet:
         )
         return self._register_view(view, align_to)
 
+    def add_half_section_view(
+        self,
+        shape: bd.Solid | bd.Compound | Any,
+        cutting_plane: bd.Plane,
+        center: tuple[float, float] = (150.0, 150.0),
+        scale: float = 1.0,
+        section_half: str = "top",
+        view_label: str | None = "HALF SECTION",
+        view_label_y: float | None = None,
+        model_origin: tuple[float, float] | None = None,
+        align_to: AlignSpec | None = None,
+        show_background: bool = True,
+        hatch: str = "steel",
+        hatch_pitch: float = 4.0,
+        hatch_angle: float = 45.0,
+    ) -> SheetView:
+        """Add an ISO 128-3 half-section view (one half sectioned, opposite half external)."""
+        view = project_half_section_to_view(
+            shape=shape,
+            cutting_plane=cutting_plane,
+            center_x=center[0],
+            center_y=center[1],
+            scale=scale,
+            section_half=section_half,
+            view_label=view_label,
+            view_label_y=view_label_y,
+            model_origin=model_origin,
+            show_background=show_background,
+            hatch=hatch,
+            hatch_pitch=hatch_pitch,
+            hatch_angle=hatch_angle,
+        )
+        return self._register_view(view, align_to)
+
     def add_offset_section_view(
         self,
         shape: bd.Solid | bd.Compound | Any,
@@ -782,6 +819,62 @@ class DrawingSheet:
         if view is not None and cc not in view.annotations:
             view.annotations.append(cc)
         return cc
+
+    def add_half_diameter_dimension(
+        self,
+        feature_point: tuple[float, float],
+        centerline_coord: float,
+        diameter: float | None = None,
+        orientation: str = "vertical",
+        offset: float = 0.0,
+        past_centerline: float = 5.0,
+        text: str | None = None,
+        tolerance: str | Tolerance | None = None,
+        view: SheetView | None = None,
+    ) -> HalfDiameterDimension:
+        """Add an ISO 129-1 §5.2.3 diametral centerline half-dimension in sheet space."""
+        dim = HalfDiameterDimension(
+            feature_point=feature_point,
+            centerline_coord=centerline_coord,
+            diameter=diameter,
+            orientation=orientation,
+            offset=offset,
+            past_centerline=past_centerline,
+            text=text,
+            tolerance=tolerance,
+            view=view,
+        )
+        if dim not in self.annotations:
+            self.annotations.append(dim)
+        if view is not None and dim not in view.annotations:
+            view.annotations.append(dim)
+        return dim
+
+    def add_undercut_callout(
+        self,
+        target: Any,
+        spec: Any = "E 0.8x0.3",
+        roughness: str | None = None,
+        quantity: int | None = None,
+        include_standard: bool = True,
+        elbow_offset: tuple[float, float] = (15.0, -12.0),
+        view: SheetView | None = None,
+    ) -> UndercutCallout:
+        """Add a DIN 509 relief undercut callout note to the sheet."""
+        uc = UndercutCallout(
+            target=target,
+            spec=spec,
+            roughness=roughness,
+            quantity=quantity,
+            include_standard=include_standard,
+            elbow_offset=elbow_offset,
+            view=view,
+        )
+        if uc not in self.annotations:
+            self.annotations.append(uc)
+        if view is not None and uc not in view.annotations:
+            view.annotations.append(uc)
+        return uc
 
     def add_welding_symbol(
         self,

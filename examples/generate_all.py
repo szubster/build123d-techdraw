@@ -16,6 +16,7 @@ from quickstart_enclosure import generate_quickstart
 from sdf_smart_layout import generate_sdf_smart_layout
 from shaded_technical_views import generate_shaded_technical_views
 from stepped_bracket import generate_stepped_bracket
+from turned_shaft import generate_turned_shaft
 from welded_frame_booklet import generate_welded_frame_booklet
 
 from build123d_techdraw import is_gpu_enabled
@@ -57,6 +58,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
         ("Builder Mode Bracket", generate_builder_mode_drawing),
         ("Advanced Views", generate_advanced_views),
         ("Precision Flange", generate_precision_flange),
+        ("Turned Shaft", generate_turned_shaft),
         ("Welded Frame Booklet", generate_welded_frame_booklet),
         ("Interactive 3D Blueprint", generate_interactive_3d_blueprint),
         ("SDF Smart Layout", generate_sdf_smart_layout),

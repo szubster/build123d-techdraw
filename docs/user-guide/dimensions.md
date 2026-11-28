@@ -77,6 +77,49 @@ The leader keeps its short default length when the landing shelf and text are cl
 edges, bolt circles and other annotations. Otherwise it is lengthened until the text clears them,
 at most to just outside the view's outline.
 
+### 6. Diametral Centerline Half-Dimensions (ISO 129-1 §5.2.3)
+
+For turned parts, shafts, and half-section views, `HalfDiameterDimension` draws a single extension
+line and arrowhead on one cylindrical contour with the dimension line extending past the axis of
+symmetry and displaying the full diameter (`⌀D`):
+
+```python
+from build123d_techdraw import Anchor, HalfDiameterDimension, Tolerance
+
+# Directly from a cylindrical face or semantic Anchor (auto-detects diameter and axis)
+HalfDiameterDimension(
+    Anchor.of(journal_face, shape=shaft),
+    offset=-14.0,
+    tolerance=Tolerance.fit("h6"),
+)
+
+# Or via SheetView helper
+section_view.dim_half_diameter(
+    feature_point=(120.0, 130.0),
+    centerline_coord=150.0,
+    diameter=40.0,
+    offset=-12.0,
+)
+```
+
+### 7. DIN 509 Relief Undercut & Conical Chamfer Callouts
+
+```python
+from build123d_techdraw import (
+    ChamferCallout,
+    UndercutCallout,
+    get_din509_spec,
+    recommend_din509_undercut,
+)
+
+# Look up or recommend standard DIN 509 relief undercuts (Forms E, F, G, H)
+spec = recommend_din509_undercut(diameter=26.0, form="E")  # DIN 509 - E 0.8 × 0.3
+UndercutCallout(target=(140.0, 152.0), spec=spec, roughness="Ra 1.6")
+
+# Conical chamfer faces automatically extract axial width and bevel angle
+ChamferCallout(chamfer_cone_face)  # e.g. "2 × 45°"
+```
+
 ---
 
 ## 🏷️ Centerlines & Crosshairs

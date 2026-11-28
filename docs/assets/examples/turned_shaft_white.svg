@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 420.0 297.0"
+     width="420.0mm"
+     height="297.0mm"
+     class="theme-iso-white"
+     id="sheet_SHF-310">
+  <defs>
+    <style type="text/css">
+      
+    :root, .theme-iso-white {
+        --bg-color: #FFFFFF;
+        --grid-color: #00000008;
+        --border-main: #0F172A;
+        --border-sub: #CBD5E1;
+        --title-bg: #F8FAFC;
+        --title-border: #0F172A;
+        --text-main: #0F172A;
+        --text-muted: #475569;
+        --text-accent: #0284C7;
+        --line-visible: #000000;
+        --line-hidden: #94A3B8;
+        --line-center: #2563EB;
+        --line-section: #DC2626;
+        --hatch-color: #64748B;
+        --dim-color: #DC2626;
+        --dim-text: #DC2626;
+        --balloon-bg: #FFFFFF;
+        --balloon-border: #DC2626;
+        --balloon-text: #0F172A;
+        --table-header-bg: #E2E8F0;
+        --table-row-alt: #F1F5F9;
+    }
+    .theme-dark-blueprint {
+        --bg-color: #0B192C;
+        --grid-color: #38BDF812;
+        --border-main: #38BDF8;
+        --border-sub: #1E3A5F;
+        --title-bg: #0F172AE6;
+        --title-border: #38BDF8;
+        --text-main: #F8FAFC;
+        --text-muted: #94A3B8;
+        --text-accent: #38BDF8;
+        --line-visible: #FFFFFF;
+        --line-hidden: #475569;
+        --line-center: #38BDF8;
+        --line-section: #F43F5E;
+        --hatch-color: #0284C7;
+        --dim-color: #38BDF8;
+        --dim-text: #38BDF8;
+        --balloon-bg: #0F172A;
+        --balloon-border: #F43F5E;
+        --balloon-text: #FFFFFF;
+        --table-header-bg: #1E293B;
+        --table-row-alt: #1E293B99;
+    }
+    svg {
+        font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Liberation Sans', sans-serif;
+        background-color: var(--bg-color);
+    }
+    .sheet-bg { fill: var(--bg-color); }
+    .border-main { stroke: var(--border-main); fill: none; }
+    .border-sub { stroke: var(--border-sub); fill: none; }
+    .title-bg { fill: var(--title-bg); stroke: var(--border-main); }
+    .panel-bg { fill: var(--title-bg); stroke: var(--border-main); }
+    .panel-stroke { stroke: var(--border-main); fill: none; }
+    .panel-sub { stroke: var(--border-sub); fill: none; }
+    .panel-text { fill: var(--text-main); }
+    .panel-muted { fill: var(--text-muted); }
+    .accent-text { fill: var(--text-accent); font-weight: 700; }
+    .table-header-bg { fill: var(--table-header-bg); }
+    .table-row-alt { fill: var(--table-row-alt); }
+    .zone-text { fill: var(--text-muted); font-size: 2.8px; font-weight: bold; text-anchor: middle; }
+    .tb-field-label { fill: var(--text-muted); font-size: 2.1px; font-weight: 600; letter-spacing: 0.2px; }
+    .tb-field-val-sm { fill: var(--text-main); font-size: 2.6px; font-weight: 500; }
+    .tb-field-val-bold { fill: var(--text-main); font-size: 3.4px; font-weight: 700; }
+    .tb-title { fill: var(--text-accent); font-size: 3.0px; font-weight: 700; letter-spacing: 0.2px; }
+    .notes-text { fill: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 2.4px; }
+    .view-title { fill: var(--text-main); letter-spacing: 0.5px; }
+    .view-scale { fill: var(--text-muted); }
+    .line-visible, #layer_visible, #layer_visible * { stroke: var(--line-visible); stroke-dasharray: none; fill: none; }
+    .line-hidden, #layer_hidden, #layer_hidden * { stroke: var(--line-hidden); stroke-dasharray: 2.0, 1.2; fill: none; }
+    .line-center { stroke: var(--line-center); fill: none; }
+    .line-thread { stroke: var(--line-visible); stroke-width: 0.25px; fill: none; }
+    .line-thread-dashed { stroke: var(--line-visible); stroke-width: 0.25px; stroke-dasharray: 2.0, 1.2; fill: none; }
+    .line-section-thick { stroke: var(--line-section); fill: none; }
+    .section-arrow-head { fill: var(--line-section); }
+    .section-label-text { fill: var(--line-section); }
+    .dim-line { stroke: var(--dim-color); fill: none; }
+    .dim-arrow { fill: var(--dim-color); }
+    .dim-text { fill: var(--dim-text); font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+    .leader-dot { fill: var(--dim-color); }
+    .leader-text { fill: var(--text-main); font-family: 'JetBrains Mono', monospace; font-size: 2.7px; font-weight: 500; }
+    .balloon-dot { fill: var(--balloon-border); }
+    .balloon-leader { stroke: var(--balloon-border); fill: none; }
+    .balloon-circle { fill: var(--balloon-bg); stroke: var(--balloon-border); }
+    .balloon-text { fill: var(--balloon-text); }
+    .theme-iso-white .blueprint-grid { display: none; }
+    .theme-iso-white .line-visible, .theme-iso-white #layer_visible, .theme-iso-white #layer_visible * { stroke: #000000; stroke-width: 0.5px; }
+    .theme-iso-white .line-hidden, .theme-iso-white #layer_hidden, .theme-iso-white #layer_hidden * { stroke: #64748B; stroke-width: 0.25px; stroke-dasharray: 2.0, 1.2; }
+    .theme-iso-white .line-center { stroke: #0F172A; stroke-width: 0.25px; stroke-dasharray: 8.0, 1.5, 1.5, 1.5; }
+    .theme-iso-white .line-thread { stroke: #000000; stroke-width: 0.25px; fill: none; }
+    .theme-iso-white .line-thread-dashed { stroke: #000000; stroke-width: 0.25px; stroke-dasharray: 2.0, 1.2; fill: none; }
+    .theme-iso-white .dim-line { stroke: #000000; stroke-width: 0.25px; }
+    .theme-iso-white .dim-arrow { fill: #000000; }
+    .theme-iso-white .dim-text { fill: #000000; }
+    
+    </style>
+    <pattern id="techGrid" width="10" height="10" patternUnits="userSpaceOnUse">
+      <path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid-color)" stroke-width="0.15"/>
+      <circle cx="0" cy="0" r="0.3" fill="var(--grid-color)"/>
+    </pattern>
+    <pattern id="sectionHatch" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_steel" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_aluminum" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+      <line x1="1.2" y1="0" x2="1.2" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_brass" width="4" height="4" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+      <line x1="2" y1="0" x2="2" y2="4" stroke="var(--hatch-color)" stroke-width="0.35" stroke-dasharray="1.5,1.5"/>
+    </pattern>
+    <pattern id="hatch_plastic" width="4" height="4" patternTransform="rotate(60 0 0)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-color)" stroke-width="0.35"/>
+      <line x1="0" y1="0" x2="4" y2="0" stroke="var(--hatch-color)" stroke-width="0.35"/>
+    </pattern>
+    <pattern id="hatch_rubber" width="4" height="4" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="0" cy="0" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="4" cy="0" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="0" cy="4" r="0.45" fill="var(--hatch-color)"/>
+      <circle cx="4" cy="4" r="0.45" fill="var(--hatch-color)"/>
+    </pattern>
+  </defs>
+
+  
+        <rect x="0" y="0" width="420.0" height="297.0" class="sheet-bg"/>
+        <rect x="0" y="0" width="420.0" height="297.0" class="blueprint-grid" fill="url(#techGrid)"/>
+        <rect x="2" y="2" width="416.0" height="293.0" class="border-sub" stroke-width="0.25" fill="none"/>
+        <rect x="15.00" y="8.00" width="397.00" height="281.00" class="border-main" stroke-width="0.7" fill="none"/>
+        
+        <line x1="213.50" y1="0" x2="213.50" y2="5.0" class="border-main" stroke-width="0.7"/>
+        <line x1="213.50" y1="292.00" x2="213.50" y2="297.00" class="border-main" stroke-width="0.7"/>
+        <line x1="0" y1="148.50" x2="5.0" y2="148.50" class="border-main" stroke-width="0.7"/>
+        <line x1="415.00" y1="148.50" x2="420.00" y2="148.50" class="border-main" stroke-width="0.7"/>
+        
+        <g class="grid-ticks"><line x1="15.00" y1="5.00" x2="15.00" y2="8.00" class="border-sub"/><line x1="15.00" y1="289.00" x2="15.00" y2="292.00" class="border-sub"/><line x1="64.62" y1="5.00" x2="64.62" y2="8.00" class="border-sub"/><line x1="64.62" y1="289.00" x2="64.62" y2="292.00" class="border-sub"/><line x1="114.25" y1="5.00" x2="114.25" y2="8.00" class="border-sub"/><line x1="114.25" y1="289.00" x2="114.25" y2="292.00" class="border-sub"/><line x1="163.88" y1="5.00" x2="163.88" y2="8.00" class="border-sub"/><line x1="163.88" y1="289.00" x2="163.88" y2="292.00" class="border-sub"/><line x1="213.50" y1="5.00" x2="213.50" y2="8.00" class="border-sub"/><line x1="213.50" y1="289.00" x2="213.50" y2="292.00" class="border-sub"/><line x1="263.12" y1="5.00" x2="263.12" y2="8.00" class="border-sub"/><line x1="263.12" y1="289.00" x2="263.12" y2="292.00" class="border-sub"/><line x1="312.75" y1="5.00" x2="312.75" y2="8.00" class="border-sub"/><line x1="312.75" y1="289.00" x2="312.75" y2="292.00" class="border-sub"/><line x1="362.38" y1="5.00" x2="362.38" y2="8.00" class="border-sub"/><line x1="362.38" y1="289.00" x2="362.38" y2="292.00" class="border-sub"/><line x1="412.00" y1="5.00" x2="412.00" y2="8.00" class="border-sub"/><line x1="412.00" y1="289.00" x2="412.00" y2="292.00" class="border-sub"/><line x1="12.00" y1="8.00" x2="15.00" y2="8.00" class="border-sub"/><line x1="412.00" y1="8.00" x2="415.00" y2="8.00" class="border-sub"/><line x1="12.00" y1="54.83" x2="15.00" y2="54.83" class="border-sub"/><line x1="412.00" y1="54.83" x2="415.00" y2="54.83" class="border-sub"/><line x1="12.00" y1="101.67" x2="15.00" y2="101.67" class="border-sub"/><line x1="412.00" y1="101.67" x2="415.00" y2="101.67" class="border-sub"/><line x1="12.00" y1="148.50" x2="15.00" y2="148.50" class="border-sub"/><line x1="412.00" y1="148.50" x2="415.00" y2="148.50" class="border-sub"/><line x1="12.00" y1="195.33" x2="15.00" y2="195.33" class="border-sub"/><line x1="412.00" y1="195.33" x2="415.00" y2="195.33" class="border-sub"/><line x1="12.00" y1="242.17" x2="15.00" y2="242.17" class="border-sub"/><line x1="412.00" y1="242.17" x2="415.00" y2="242.17" class="border-sub"/><line x1="12.00" y1="289.00" x2="15.00" y2="289.00" class="border-sub"/><line x1="412.00" y1="289.00" x2="415.00" y2="289.00" class="border-sub"/></g>
+        <g class="zone-labels"><text x="39.81" y="7.00" class="zone-text">8</text><text x="39.81" y="293.50" class="zone-text">8</text><text x="89.44" y="7.00" class="zone-text">7</text><text x="89.44" y="293.50" class="zone-text">7</text><text x="139.06" y="7.00" class="zone-text">6</text><text x="139.06" y="293.50" class="zone-text">6</text><text x="188.69" y="7.00" class="zone-text">5</text><text x="188.69" y="293.50" class="zone-text">5</text><text x="238.31" y="7.00" class="zone-text">4</text><text x="238.31" y="293.50" class="zone-text">4</text><text x="287.94" y="7.00" class="zone-text">3</text><text x="287.94" y="293.50" class="zone-text">3</text><text x="337.56" y="7.00" class="zone-text">2</text><text x="337.56" y="293.50" class="zone-text">2</text><text x="387.19" y="7.00" class="zone-text">1</text><text x="387.19" y="293.50" class="zone-text">1</text><text x="13.20" y="32.62" class="zone-text">A</text><text x="413.80" y="32.62" class="zone-text">A</text><text x="13.20" y="79.45" class="zone-text">B</text><text x="413.80" y="79.45" class="zone-text">B</text><text x="13.20" y="126.28" class="zone-text">C</text><text x="413.80" y="126.28" class="zone-text">C</text><text x="13.20" y="173.12" class="zone-text">D</text><text x="413.80" y="173.12" class="zone-text">D</text><text x="13.20" y="219.95" class="zone-text">E</text><text x="413.80" y="219.95" class="zone-text">E</text><text x="13.20" y="266.78" class="zone-text">F</text><text x="413.80" y="266.78" class="zone-text">F</text></g>
+        
+  
+    <g class="title-block" transform="translate(267.00, 253.00)">
+        
+        <rect x="0" y="0" width="145.00" height="36.00" class="title-bg" stroke-width="0.6"/>
+        <line x1="0" y1="8" x2="145.0" y2="8" class="border-sub" stroke-width="0.3"/>
+        <line x1="0" y1="22" x2="145.0" y2="22" class="border-sub" stroke-width="0.3"/>
+        <line x1="0" y1="29" x2="145.0" y2="29" class="border-sub" stroke-width="0.25"/>
+
+        <line x1="88" y1="0" x2="88" y2="22" class="border-sub" stroke-width="0.3"/>
+        <line x1="116" y1="0" x2="116" y2="8" class="border-sub" stroke-width="0.3"/>
+        <line x1="38" y1="22" x2="38" y2="36" class="border-sub" stroke-width="0.3"/>
+        <line x1="76" y1="22" x2="76" y2="36" class="border-sub" stroke-width="0.3"/>
+        <line x1="110" y1="22" x2="110" y2="36" class="border-sub" stroke-width="0.3"/>
+
+        <text x="3" y="3.2" class="tb-field-label">PROJECT</text>
+        <text x="3" y="6.8" class="tb-field-val-sm">MECHANICAL PROJECT</text>
+
+        <text x="91" y="3.2" class="tb-field-label">DRAWING NO.</text>
+        <text x="91" y="7.0" class="tb-field-val-bold">SHF-310</text>
+
+        <text x="119" y="3.2" class="tb-field-label">REV</text>
+        <text x="127" y="7.0" class="tb-field-val-bold" text-anchor="middle">REV A</text>
+
+        <text x="3" y="11.5" class="tb-field-label">TITLE</text>
+        <text x="3" y="18.0" class="tb-title" font-size="3.2">STEPPED DRIVE SPINDLE</text>
+
+        <text x="91" y="11.5" class="tb-field-label">PROJECTION</text>
+        <g transform="translate(102, 17) scale(0.65)">
+            <polygon points="0,-7 8,-4 8,4 0,7" fill="none" class="line-visible" stroke-width="0.35"/><circle cx="-8" cy="0" r="4" fill="none" class="line-visible" stroke-width="0.35"/><circle cx="-8" cy="0" r="7" fill="none" class="line-visible" stroke-width="0.35"/><line x1="-18" y1="0" x2="12" y2="0" class="line-center" stroke-dasharray="8,1.5,1.5,1.5" stroke-width="0.25"/><line x1="-8" y1="-9" x2="-8" y2="9" class="line-center" stroke-dasharray="8,1.5,1.5,1.5" stroke-width="0.25"/>
+        </g>
+
+        <text x="3" y="25.2" class="tb-field-label">MATERIAL</text>
+        <text x="3" y="28.2" class="tb-field-val-sm" font-size="2.5">42CrMo4</text>
+        <text x="3" y="32.0" class="tb-field-label">FINISH</text>
+        <text x="3" y="35.0" class="tb-field-val-sm" font-size="2.5">GROUND Ra 0.8</text>
+
+        <text x="41" y="25.2" class="tb-field-label">SCALE</text>
+        <text x="41" y="28.2" class="tb-field-val-sm">1:1</text>
+        <text x="41" y="32.0" class="tb-field-label">SHEET</text>
+        <text x="41" y="35.0" class="tb-field-val-sm">1 OF 1</text>
+
+        <text x="79" y="25.2" class="tb-field-label">DATE</text>
+        <text x="79" y="28.2" class="tb-field-val-sm">2026-11-06</text>
+        <text x="79" y="32.0" class="tb-field-label">DRAWN BY</text>
+        <text x="79" y="35.0" class="tb-field-val-sm">SZUBA</text>
+
+        <text x="113" y="25.2" class="tb-field-label">STATUS</text>
+        <text x="113" y="28.2" class="tb-field-val-sm" fill="#10B981" font-weight="bold">APPROVED</text>
+        <text x="113" y="32.0" class="tb-field-label">UNITS</text>
+        <text x="113" y="35.0" class="tb-field-val-sm">METRIC (mm)</text>
+    </g>
+    
+  
+    <g class="rev-table" transform="translate(302.00, 8.00)">
+        <rect x="0" y="0" width="110.00" height="10.00" class="title-bg" stroke-width="0.5"/>
+        <line x1="0" y1="5.0" x2="110.0" y2="5.0" class="border-sub" stroke-width="0.3"/>
+        <line x1="8" y1="0" x2="8" y2="10.0" class="border-sub" stroke-width="0.25"/>
+        <line x1="72" y1="0" x2="72" y2="10.0" class="border-sub" stroke-width="0.25"/>
+        <line x1="92" y1="0" x2="92" y2="10.0" class="border-sub" stroke-width="0.25"/>
+
+        <text x="4" y="3.6" class="tb-field-label" text-anchor="middle">REV</text>
+        <text x="12" y="3.6" class="tb-field-label">DESCRIPTION</text>
+        <text x="82" y="3.6" class="tb-field-label" text-anchor="middle">DATE</text>
+        <text x="100" y="3.6" class="tb-field-label" text-anchor="middle">APPR</text>
+        
+        <line x1="0" y1="10.0" x2="110.0" y2="10.0" class="border-sub" stroke-width="0.25"/>
+        <text x="4" y="8.80" class="tb-field-val-sm" text-anchor="middle">A</text>
+        <text x="12" y="8.80" class="tb-field-val-sm">INITIAL ENGINEERING RELEASE</text>
+        <text x="82" y="8.80" class="tb-field-val-sm" text-anchor="middle">2026-11-06</text>
+        <text x="100" y="8.80" class="tb-field-val-sm" text-anchor="middle">APPROVED</text>
+        
+    </g>
+    
+  
+  
+        <g class="sheet-notes" transform="translate(20.00, 259.00)">
+            <text x="0" y="0" class="tb-field-label" font-weight="bold">GENERAL NOTES:</text><text x="0" y="4.50" class="notes-text">1. ALL DIMENSIONS IN MILLIMETERS (mm).</text><text x="0" y="8.70" class="notes-text">2. GENERAL TOLERANCES: ISO 2768-mK.</text><text x="0" y="12.90" class="notes-text">3. RELIEF UNDERCUTS PER DIN 509.</text><text x="0" y="17.10" class="notes-text">4. BREAK UNSPECIFIED SHARP EDGES 0.3 x 45°.</text>
+        </g>
+        
+
+  <g class="drawing-views">
+    
+    <!-- View: HALF SECTION (TOP) at (158.5, 133.5) scale=1.0 -->
+    <g id="view_half_section_158_133" class="sheet-view half-section-view" transform="translate(158.50, 133.50) scale(1.0000, 1.0000) translate(-0.00, -0.00)">
+        <g transform="scale(1,-1)" stroke-linecap="round">
+    <g fill="url(#sectionHatch)" class="section-hatch-fill" stroke="none" stroke-width="0.0" id="hatch_faces">
+      <path d="M -55.0,7.0 L 19.0,7.0 L 19.0,11.0 L 55.0,11.0 L 55.0,16.0 L 53.0,18.0 L 5.0,18.0 L 5.0,28.0 L -23.0,28.0 L -23.0,12.7 L -25.5,12.7 L -25.5,13.0 L -53.0,13.0 L -55.0,11.0 L -55.0,7.0" />
+    </g>
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.25" id="visible_bg">
+      <path d="M -55.0,-0.0 L -55.0,0.783751 L -55.0,1.557647 L -55.0,2.311953 L -55.0,3.037186 L -55.0,3.724225 L -55.0,4.364429 L -55.0,4.949747 L -55.0,5.47282 L -55.0,5.927069 L -55.0,6.306782 L -55.0,6.607183 L -55.0,6.824495 L -55.0,6.955985 L -55.0,7.0" />
+      <line x1="19.0" y1="7.0" x2="-55.0" y2="7.0" />
+      <path d="M 19.0,-0.0 L 19.0,0.783751 L 19.0,1.557647 L 19.0,2.311953 L 19.0,3.037186 L 19.0,3.724225 L 19.0,4.364429 L 19.0,4.949747 L 19.0,5.47282 L 19.0,5.927069 L 19.0,6.306782 L 19.0,6.607183 L 19.0,6.824495 L 19.0,6.955985 L 19.0,7.0" />
+      <line x1="-55.0" y1="7.0" x2="-55.0" y2="11.0" />
+      <line x1="-55.0" y1="11.0" x2="-53.0" y2="13.0" />
+      <line x1="-53.0" y1="13.0" x2="-25.5" y2="13.0" />
+      <line x1="-25.5" y1="13.0" x2="-25.5" y2="12.7" />
+      <line x1="-25.5" y1="12.7" x2="-23.0" y2="12.7" />
+      <line x1="-23.0" y1="12.7" x2="-23.0" y2="28.0" />
+      <line x1="-23.0" y1="28.0" x2="5.0" y2="28.0" />
+      <line x1="5.0" y1="28.0" x2="5.0" y2="18.0" />
+      <line x1="5.0" y1="18.0" x2="53.0" y2="18.0" />
+      <line x1="53.0" y1="18.0" x2="55.0" y2="16.0" />
+      <line x1="55.0" y1="16.0" x2="55.0" y2="11.0" />
+      <line x1="55.0" y1="11.0" x2="19.0" y2="11.0" />
+      <line x1="19.0" y1="11.0" x2="19.0" y2="7.0" />
+      <path d="M -25.5,12.7 Q -25.5,12.998887 -25.5,13.0" />
+      <path d="M -23.0,12.7 L -23.0,14.619533 L -23.0,16.448855 L -23.0,18.176677 L -23.0,19.792338 L -23.0,21.285868 L -23.0,22.648052 L -23.0,23.870484 L -23.0,24.94562 L -23.0,25.866827 L -23.0,26.62842 L -23.0,27.225699 L -23.0,27.654979 L -23.0,27.913612 L -23.0,28.0" />
+      <path d="M 5.0,18.0 L 5.0,19.300943 L 5.0,20.526934 L 5.0,21.673211 L 5.0,22.735324 L 5.0,23.709147 L 5.0,24.590899 L 5.0,25.377155 L 5.0,26.064863 L 5.0,26.651351 L 5.0,27.134343 L 5.0,27.511962 L 5.0,27.782743 L 5.0,27.945633 L 5.0,28.0" />
+      <path d="M 55.0,-0.0 L 55.0,1.231609 L 55.0,2.44773 L 55.0,3.63307 L 55.0,4.772721 L 55.0,5.852353 L 55.0,6.858388 L 55.0,7.778175 L 55.0,8.600146 L 55.0,9.313966 L 55.0,9.910658 L 55.0,10.382717 L 55.0,10.724207 L 55.0,10.930834 L 55.0,11.0" />
+    </g>
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.5" id="visible">
+      <line x1="19.0" y1="7.0" x2="-55.0" y2="7.0" />
+      <line x1="-55.0" y1="7.0" x2="-55.0" y2="11.0" />
+      <line x1="-55.0" y1="11.0" x2="-53.0" y2="13.0" />
+      <line x1="-53.0" y1="13.0" x2="-25.5" y2="13.0" />
+      <line x1="-25.5" y1="13.0" x2="-25.5" y2="12.7" />
+      <line x1="-25.5" y1="12.7" x2="-23.0" y2="12.7" />
+      <line x1="-23.0" y1="12.7" x2="-23.0" y2="28.0" />
+      <line x1="-23.0" y1="28.0" x2="5.0" y2="28.0" />
+      <line x1="5.0" y1="28.0" x2="5.0" y2="18.0" />
+      <line x1="5.0" y1="18.0" x2="53.0" y2="18.0" />
+      <line x1="53.0" y1="18.0" x2="55.0" y2="16.0" />
+      <line x1="55.0" y1="16.0" x2="55.0" y2="11.0" />
+      <line x1="55.0" y1="11.0" x2="19.0" y2="11.0" />
+      <line x1="19.0" y1="11.0" x2="19.0" y2="7.0" />
+      <path d="M -55.0,0.0 L -55.0,-1.231609 L -55.0,-2.44773 L -55.0,-3.63307 L -55.0,-4.772721 L -55.0,-5.852353 L -55.0,-6.858388 L -55.0,-7.778175 L -55.0,-8.600146 L -55.0,-9.313966 L -55.0,-9.910658 L -55.0,-10.382717 L -55.0,-10.724207 L -55.0,-10.930834 L -55.0,-11.0" />
+      <path d="M 55.0,0.0 L 55.0,-1.791432 L 55.0,-3.560335 L 55.0,-5.284465 L 55.0,-6.94214 L 55.0,-8.512513 L 55.0,-9.975837 L 55.0,-11.313708 L 55.0,-12.509304 L 55.0,-13.547587 L 55.0,-14.415502 L 55.0,-15.102133 L 55.0,-15.598847 L 55.0,-15.899395 L 55.0,-16.0" />
+      <path d="M 53.0,0.0 L 53.0,-2.015361 L 53.0,-4.005377 L 53.0,-5.945023 L 53.0,-7.809907 L 53.0,-9.576577 L 53.0,-11.222816 L 53.0,-12.727922 L 53.0,-14.072967 L 53.0,-15.241036 L 53.0,-16.21744 L 53.0,-16.9899 L 53.0,-17.548702 L 53.0,-17.88682 L 53.0,-18.0" />
+      <path d="M 5.0,0.0 L 5.0,-3.135005 L 5.0,-6.230586 L 5.0,-9.247814 L 5.0,-12.148745 L 5.0,-14.896898 L 5.0,-17.457714 L 5.0,-19.79899 L 5.0,-21.891282 L 5.0,-23.708278 L 5.0,-25.227128 L 5.0,-26.428733 L 5.0,-27.297982 L 5.0,-27.823942 L 5.0,-28.0" />
+      <path d="M -23.0,0.0 L -23.0,-3.135005 L -23.0,-6.230586 L -23.0,-9.247814 L -23.0,-12.148745 L -23.0,-14.896898 L -23.0,-17.457714 L -23.0,-19.79899 L -23.0,-21.891282 L -23.0,-23.708278 L -23.0,-25.227128 L -23.0,-26.428733 L -23.0,-27.297982 L -23.0,-27.823942 L -23.0,-28.0" />
+      <path d="M -25.5,0.0 L -25.5,-1.455538 L -25.5,-2.892772 L -25.5,-4.293628 L -25.5,-5.640489 L -25.5,-6.916417 L -25.5,-8.105367 L -25.5,-9.192388 L -25.5,-10.163809 L -25.5,-11.007415 L -25.5,-11.712595 L -25.5,-12.270483 L -25.5,-12.674063 L -25.5,-12.918259 L -25.5,-13.0" />
+      <path d="M -53.0,0.0 L -53.0,-1.455538 L -53.0,-2.892772 L -53.0,-4.293628 L -53.0,-5.640489 L -53.0,-6.916417 L -53.0,-8.105367 L -53.0,-9.192388 L -53.0,-10.163809 L -53.0,-11.007415 L -53.0,-11.712595 L -53.0,-12.270483 L -53.0,-12.674063 L -53.0,-12.918259 L -53.0,-13.0" />
+      <line x1="55.0" y1="-16.0" x2="53.0" y2="-18.0" />
+      <line x1="5.0" y1="-18.0" x2="53.0" y2="-18.0" />
+      <line x1="-23.0" y1="-28.0" x2="5.0" y2="-28.0" />
+      <line x1="-25.5" y1="-12.7" x2="-23.0" y2="-12.7" />
+      <line x1="-53.0" y1="-13.0" x2="-25.5" y2="-13.0" />
+      <line x1="-55.0" y1="-11.0" x2="-53.0" y2="-13.0" />
+    </g>
+  </g>
+    </g>
+    
+    <!-- View: PLANE (RIGHT) at (295.5, 133.5) scale=1.0 -->
+    <g id="view_plane_295_133" class="sheet-view" transform="translate(295.50, 133.50) scale(1.0000, 1.0000) translate(-0.00, -0.00)">
+        <g transform="scale(1,-1)" stroke-linecap="round">
+    <g fill="none" stroke="var(--line-visible)" stroke-width="0.35" id="layer_visible" class="line-visible">
+      <circle cx="0.0" cy="0.0" r="7.0" />
+      <circle cx="0.0" cy="0.0" r="28.0" />
+      <circle cx="0.0" cy="0.0" r="18.0" />
+      <circle cx="0.0" cy="0.0" r="16.0" />
+      <circle cx="0.0" cy="0.0" r="11.0" />
+    </g>
+  </g>
+    </g>
+    
+  </g>
+
+  <g class="view-labels">
+                <text x="158.50" y="182.70" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">HALF SECTION</text>
+                <text x="158.50" y="186.50" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="141.70" y1="183.70" x2="175.30" y2="183.70" class="border-sub" stroke-width="0.3"/>
+                
+                <text x="295.50" y="169.50" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">END VIEW</text>
+                <text x="295.50" y="173.30" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="284.30" y1="170.50" x2="306.70" y2="170.50" class="border-sub" stroke-width="0.3"/>
+                </g>
+
+  <g class="annotations">
+    <line x1="264.50" y1="133.50" x2="326.50" y2="133.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="295.50" y1="102.50" x2="295.50" y2="164.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><line x1="99.50" y1="133.50" x2="217.50" y2="133.50" class="line-center" stroke-dasharray="10,2,2,2" stroke-width="0.25"/><g class="half-diameter-dim"><line x1="102.00" y1="126.50" x2="90.50" y2="126.50" class="dim-line" stroke-width="0.25"/><line x1="92.50" y1="126.50" x2="92.50" y2="138.50" class="dim-line" stroke-width="0.3"/><polygon points="92.50,126.50 93.20,129.00 91.80,129.00" class="dim-arrow"/><text x="91.10" y="133.75" transform="rotate(-90 91.10 133.75)" class="dim-text" text-anchor="middle" font-size="3.20">⌀14</text></g><g class="half-diameter-dim"><line x1="102.00" y1="126.50" x2="90.50" y2="126.50" class="dim-line" stroke-width="0.25"/><line x1="92.50" y1="126.50" x2="92.50" y2="138.50" class="dim-line" stroke-width="0.3"/><polygon points="92.50,126.50 93.20,129.00 91.80,129.00" class="dim-arrow"/><text x="91.10" y="133.75" transform="rotate(-90 91.10 133.75)" class="dim-text" text-anchor="middle" font-size="3.20">⌀14</text></g><g class="half-diameter-dim"><line x1="104.00" y1="146.50" x2="82.00" y2="146.50" class="dim-line" stroke-width="0.25"/><line x1="84.00" y1="146.50" x2="84.00" y2="128.50" class="dim-line" stroke-width="0.3"/><polygon points="84.00,146.50 83.30,144.00 84.70,144.00" class="dim-arrow"/><text x="82.60" y="138.75" transform="rotate(-90 82.60 138.75)" class="dim-text" text-anchor="middle" font-size="3.20">⌀26</text></g><g class="half-diameter-dim"><line x1="104.00" y1="146.50" x2="82.00" y2="146.50" class="dim-line" stroke-width="0.25"/><line x1="84.00" y1="146.50" x2="84.00" y2="128.50" class="dim-line" stroke-width="0.3"/><polygon points="84.00,146.50 83.30,144.00 84.70,144.00" class="dim-arrow"/><text x="82.60" y="138.75" transform="rotate(-90 82.60 138.75)" class="dim-text" text-anchor="middle" font-size="3.20">⌀26</text></g><g class="half-diameter-dim"><line x1="134.00" y1="161.50" x2="73.50" y2="161.50" class="dim-line" stroke-width="0.25"/><line x1="75.50" y1="161.50" x2="75.50" y2="128.50" class="dim-line" stroke-width="0.3"/><polygon points="75.50,161.50 74.80,159.00 76.20,159.00" class="dim-arrow"/><text x="74.10" y="146.25" transform="rotate(-90 74.10 146.25)" class="dim-text" text-anchor="middle" font-size="3.20">⌀56</text></g><g class="half-diameter-dim"><line x1="134.00" y1="161.50" x2="73.50" y2="161.50" class="dim-line" stroke-width="0.25"/><line x1="75.50" y1="161.50" x2="75.50" y2="128.50" class="dim-line" stroke-width="0.3"/><polygon points="75.50,161.50 74.80,159.00 76.20,159.00" class="dim-arrow"/><text x="74.10" y="146.25" transform="rotate(-90 74.10 146.25)" class="dim-text" text-anchor="middle" font-size="3.20">⌀56</text></g><g class="half-diameter-dim"><line x1="215.00" y1="122.50" x2="226.50" y2="122.50" class="dim-line" stroke-width="0.25"/><line x1="224.50" y1="122.50" x2="224.50" y2="138.50" class="dim-line" stroke-width="0.3"/><polygon points="224.50,122.50 225.20,125.00 223.80,125.00" class="dim-arrow"/><text x="223.10" y="129.25" transform="rotate(-90 223.10 129.25)" class="dim-text" text-anchor="middle" font-size="3.20">⌀22</text></g><g class="half-diameter-dim"><line x1="215.00" y1="122.50" x2="226.50" y2="122.50" class="dim-line" stroke-width="0.25"/><line x1="224.50" y1="122.50" x2="224.50" y2="138.50" class="dim-line" stroke-width="0.3"/><polygon points="224.50,122.50 225.20,125.00 223.80,125.00" class="dim-arrow"/><text x="223.10" y="129.25" transform="rotate(-90 223.10 129.25)" class="dim-text" text-anchor="middle" font-size="3.20">⌀22</text></g><g class="half-diameter-dim"><line x1="213.00" y1="151.50" x2="235.00" y2="151.50" class="dim-line" stroke-width="0.25"/><line x1="233.00" y1="151.50" x2="233.00" y2="128.50" class="dim-line" stroke-width="0.3"/><polygon points="233.00,151.50 232.30,149.00 233.70,149.00" class="dim-arrow"/><text x="231.60" y="141.25" transform="rotate(-90 231.60 141.25)" class="dim-text" text-anchor="middle" font-size="3.20">⌀36</text></g><g class="half-diameter-dim"><line x1="213.00" y1="151.50" x2="235.00" y2="151.50" class="dim-line" stroke-width="0.25"/><line x1="233.00" y1="151.50" x2="233.00" y2="128.50" class="dim-line" stroke-width="0.3"/><polygon points="233.00,151.50 232.30,149.00 233.70,149.00" class="dim-arrow"/><text x="231.60" y="141.25" transform="rotate(-90 231.60 141.25)" class="dim-text" text-anchor="middle" font-size="3.20">⌀36</text></g><line x1="103.50" y1="104.00" x2="103.50" y2="93.50" class="dim-line" stroke-width="0.25"/><line x1="135.50" y1="104.00" x2="135.50" y2="93.50" class="dim-line" stroke-width="0.25"/><line x1="103.50" y1="95.50" x2="135.50" y2="95.50" class="dim-line" stroke-width="0.3"/><polygon points="103.50,95.50 106.00,94.80 106.00,96.20" class="dim-arrow"/><polygon points="135.50,95.50 133.00,96.20 133.00,94.80" class="dim-arrow"/><text x="119.50" y="94.30" class="dim-text" text-anchor="middle" font-size="3.20">32</text><line x1="103.50" y1="104.00" x2="103.50" y2="86.50" class="dim-line" stroke-width="0.25"/><line x1="163.50" y1="104.00" x2="163.50" y2="86.50" class="dim-line" stroke-width="0.25"/><line x1="103.50" y1="88.50" x2="163.50" y2="88.50" class="dim-line" stroke-width="0.3"/><polygon points="103.50,88.50 106.00,87.80 106.00,89.20" class="dim-arrow"/><polygon points="163.50,88.50 161.00,89.20 161.00,87.80" class="dim-arrow"/><text x="133.50" y="87.30" class="dim-text" text-anchor="middle" font-size="3.20">60</text><line x1="103.50" y1="104.00" x2="103.50" y2="79.50" class="dim-line" stroke-width="0.25"/><line x1="177.50" y1="104.00" x2="177.50" y2="79.50" class="dim-line" stroke-width="0.25"/><line x1="103.50" y1="81.50" x2="177.50" y2="81.50" class="dim-line" stroke-width="0.3"/><polygon points="103.50,81.50 106.00,80.80 106.00,82.20" class="dim-arrow"/><polygon points="177.50,81.50 175.00,82.20 175.00,80.80" class="dim-arrow"/><text x="140.50" y="80.30" class="dim-text" text-anchor="middle" font-size="3.20">74</text><line x1="103.50" y1="104.00" x2="103.50" y2="72.50" class="dim-line" stroke-width="0.25"/><line x1="213.50" y1="104.00" x2="213.50" y2="72.50" class="dim-line" stroke-width="0.25"/><line x1="103.50" y1="74.50" x2="213.50" y2="74.50" class="dim-line" stroke-width="0.3"/><polygon points="103.50,74.50 106.00,73.80 106.00,75.20" class="dim-arrow"/><polygon points="213.50,74.50 211.00,75.20 211.00,73.80" class="dim-arrow"/><text x="158.50" y="73.30" class="dim-text" text-anchor="middle" font-size="3.20">110</text><g class="leader-note"><polygon points="104.50,145.50 106.21,147.01 105.20,147.67" class="dim-arrow"/><polyline points="104.50,145.50 121.00,170.70 139.00,170.70" class="dim-line" stroke-width="0.3" fill="none"/><text x="123.00" y="169.50" class="leader-text" text-anchor="start" font-size="2.80">2x 2 × 45°</text></g><g class="leader-note"><polygon points="134.25,146.20 135.96,147.71 134.95,148.37" class="dim-arrow"/><polyline points="134.25,146.20 148.55,168.04 189.01,168.04" class="dim-line" stroke-width="0.3" fill="none"/><text x="150.55" y="166.84" class="leader-text" text-anchor="start" font-size="2.80">DIN 509 - E 0.8 × 0.3</text></g><g class="surface-finish-symbol"><line x1="188.50" y1="115.50" x2="186.00" y2="111.17" class="dim-line" stroke-width="0.35"/><line x1="188.50" y1="115.50" x2="193.50" y2="106.84" class="dim-line" stroke-width="0.35"/><line x1="193.50" y1="106.84" x2="210.70" y2="106.84" class="dim-line" stroke-width="0.35"/><line x1="186.00" y1="111.17" x2="191.00" y2="111.17" class="dim-line" stroke-width="0.35"/><text x="195.00" y="105.64" class="dim-text" font-size="2.80">Ra 0.8</text></g>
+  </g>
+</svg>
