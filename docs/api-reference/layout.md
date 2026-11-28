@@ -15,3 +15,10 @@
         - auto_dimension_view
         - place_balloons_sdf
         - place_leaders_sdf
+
+::: build123d_techdraw.layout.sheet_metal
+    options:
+      members:
+        - SheetMetalLayout
+        - add_sheet_metal_views
+        - auto_dimension_flat_pattern_view

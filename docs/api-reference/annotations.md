@@ -40,3 +40,11 @@
         - LeaderNote
         - BOMBalloon
         - SectionCuttingLine
+
+::: build123d_techdraw.annotations.sheet_metal
+    options:
+      members:
+        - BendLineAnnotation
+        - PunchMarker
+        - BendTable
+        - PunchTable

@@ -21,6 +21,7 @@ This directory contains standalone, runnable examples demonstrating the capabili
 | [`gpu_hlr_assembly.py`](gpu_hlr_assembly.py) | Finned gearbox assembly (>300 B-Rep faces) projected with WebGPU Visibility-Buffer HLR (`hlr="gpu"`) into crisp vector SVG/PDF/DXF with automated BOM and Exact-vs-GPU benchmark. | [SVG (Dark)](output/gpu_hlr_assembly.svg), [SVG (White)](output/gpu_hlr_assembly_white.svg), [PDF](output/gpu_hlr_assembly.pdf), [DXF](output/gpu_hlr_assembly.dxf) |
 | [`sdf_smart_layout.py`](sdf_smart_layout.py) | L-shaped CNC hydraulic manifold using 2D Euclidean Distance-Field (`compute_sheet_sdf` WebGPU JFA+1 / SciPy EDT) for zero-lint auto-dimensions, BOM balloons, and leader notes + clearance heatmap. | [SVG (Dark)](output/sdf_smart_layout.svg), [SVG (White)](output/sdf_smart_layout_white.svg), [PDF](output/sdf_smart_layout.pdf), [DXF](output/sdf_smart_layout.dxf), [Heatmap PNG](output/sdf_smart_layout_heatmap.png) |
 | [`interactive_3d_blueprint.py`](interactive_3d_blueprint.py) | Flanged bearing housing assembly exported to a zero-CDN self-contained interactive 3D-in-2D HTML5 blueprint (`sheet.export_html`) with WebGL2 orbit, section cut, explode, and BOM linking. | [Interactive HTML5](output/interactive_3d_blueprint.html), [SVG (Dark)](output/interactive_3d_blueprint.svg), [SVG (White)](output/interactive_3d_blueprint_white.svg), [PDF](output/interactive_3d_blueprint.pdf), [DXF](output/interactive_3d_blueprint.dxf) |
+| [`sheet_metal_bracket.py`](sheet_metal_bracket.py) | Sheet metal flat-pattern suite (`FlatPatternLayout`, `unfold_sheet_metal`): automated unfolding with UP/DOWN bend lines, DIN 6935 K-factor & bend allowance schedule, punch tooling markers/table, formed isometric view, and 1:1 CNC DXF. | [SVG (Dark)](output/sheet_metal_bracket.svg), [SVG (White)](output/sheet_metal_bracket_white.svg), [PDF](output/sheet_metal_bracket.pdf), [DXF](output/sheet_metal_bracket.dxf), [CNC Flat DXF](output/sheet_metal_bracket_flat.dxf) |
 | [`benchmark_performance.py`](benchmark_performance.py) | Reproducible CPU & native PDF 1.4 performance benchmark (4D spatial-hash hidden-edge dedup, parallel multi-view projection, native PDF vector+RGBA export). | Console benchmark report |
 
 ---
@@ -49,6 +50,7 @@ uv run python examples/shaded_technical_views.py
 uv run python examples/gpu_hlr_assembly.py
 uv run python examples/sdf_smart_layout.py
 uv run python examples/interactive_3d_blueprint.py
+uv run python examples/sheet_metal_bracket.py
 uv run python examples/benchmark_performance.py
 ```
 
@@ -90,3 +92,6 @@ All outputs are written to the `examples/output/` directory.
 
 ### 11. Turned Drive Spindle (Half-Section, Diametral Half-Dimensions, DIN 509 Undercut)
 ![Turned Drive Spindle](output/turned_shaft.svg)
+
+### 12. Sheet Metal Flat Pattern, Bend Schedule & Punch Tooling
+![Sheet Metal Bracket](output/sheet_metal_bracket.svg)

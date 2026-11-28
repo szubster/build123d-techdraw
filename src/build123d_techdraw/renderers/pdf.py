@@ -1087,6 +1087,12 @@ def _parse_svg_scene(
                     color = colors.text_accent
                 elif "section-label-text" in cls_list:
                     color = colors.line_section
+                elif "bend-note-up" in cls_list:
+                    color = colors.line_bend_up
+                elif "bend-note-down" in cls_list:
+                    color = colors.line_bend_down
+                elif "punch-tag-text" in cls_list:
+                    color = colors.text_accent
                 elif any(
                     c in cls_list
                     for c in (
@@ -1110,7 +1116,9 @@ def _parse_svg_scene(
                     cur_style.text_anchor.strip().lower(), "left"
                 )
                 va: Literal["baseline", "center"] = "center" if rotation != 0.0 else "baseline"
-                knockout_bg = colors.bg if "dim-text" in cls_list else None
+                knockout_bg = (
+                    colors.bg if ("dim-text" in cls_list or "bend-note-text" in cls_list) else None
+                )
 
                 items.append(
                     _TextItem(
@@ -1232,6 +1240,44 @@ def _parse_svg_scene(
             elif "balloon-leader" in cls_list:
                 stroke = colors.balloon_border
                 lw = 0.25 * MM_TO_PT
+            elif "bend-knockout" in cls_list:
+                fill = colors.bg
+            elif "line-bend-up" in cls_list:
+                stroke = colors.line_bend_up
+                lw = _parse_stroke_width(cur_style.stroke_width or None, 0.25) * MM_TO_PT
+                if cur_style.stroke_dasharray.strip().lower() != "none":
+                    dash_pt = (
+                        _parse_dasharray_pt(cur_style.stroke_dasharray)
+                        if cur_style.stroke_dasharray
+                        else (
+                            6.0 * MM_TO_PT,
+                            1.2 * MM_TO_PT,
+                            1.2 * MM_TO_PT,
+                            1.2 * MM_TO_PT,
+                            1.2 * MM_TO_PT,
+                            1.2 * MM_TO_PT,
+                        )
+                    )
+            elif "line-bend-down" in cls_list:
+                stroke = colors.line_bend_down
+                lw = _parse_stroke_width(cur_style.stroke_width or None, 0.25) * MM_TO_PT
+                if cur_style.stroke_dasharray.strip().lower() != "none":
+                    dash_pt = (
+                        _parse_dasharray_pt(cur_style.stroke_dasharray)
+                        if cur_style.stroke_dasharray
+                        else (3.0 * MM_TO_PT, 1.5 * MM_TO_PT)
+                    )
+            elif "line-bend-tangent" in cls_list:
+                stroke = colors.line_bend_tangent
+                lw = _parse_stroke_width(cur_style.stroke_width or None, 0.18) * MM_TO_PT
+                dash_pt = (1.0 * MM_TO_PT, 1.2 * MM_TO_PT)
+            elif "bend-note-up" in cls_list:
+                fill = colors.line_bend_up
+            elif "bend-note-down" in cls_list:
+                fill = colors.line_bend_down
+            elif "punch-marker" in cls_list:
+                stroke = colors.line_center
+                lw = _parse_stroke_width(cur_style.stroke_width or None, 0.22) * MM_TO_PT
             else:
                 if tag not in ("line", "polyline") and fill_str:
                     fill_rgba = _parse_color_rgba(fill_str)

@@ -48,6 +48,7 @@ A `SheetView` represents a 2D orthographic or isometric projection placed onto a
 - `ViewType.REAR`: Projection along $-Y$
 - `ViewType.ISOMETRIC`: Standard trimetric/isometric perspective ($1.2, 1.8, 1.2$)
 - `ViewType.SECTION`: Planar cross-section cut with engineering hatching
+- `ViewType.FLAT_PATTERN`: Unfolded 2D sheet metal blank with bend & punch metadata
 
 ### Adding Views Manually
 
@@ -157,6 +158,33 @@ sheet.update_shape(part_v2)
 - A section, detail or auxiliary `SheetView` built by hand has no recorded parameters. In
   that case `update_shape` raises `ValueError` and changes no views. Check with
   `view.can_regenerate()`.
+
+### Sheet Metal Flat Patterns (`FlatPatternView` & `FlatPatternLayout`)
+
+Unfold a 3D `build123d` sheet metal part directly into a 2D flat pattern view with UP/DOWN bend
+centerlines, DIN 6935 bend allowances, punch tooling markers, and manufacturing schedules:
+
+```python
+from build123d_techdraw import BuildDrawing, FlatPatternLayout, SheetSize, TitleBlock
+
+with BuildDrawing(SheetSize.A3_LANDSCAPE) as sheet:
+    TitleBlock(title="MOUNTING BRACKET", drawing_no="SM-402", material="AL 5052-H32")
+    layout = FlatPatternLayout(
+        bracket_part,
+        k_factor="din6935",
+        include_formed_iso=True,
+        include_bend_table=True,
+        include_punch_table=True,
+        auto_dimensions=True,
+    )
+
+# Export 1:1 CNC laser/punch DXF (CUT_OUTER, CUT_INNER, BEND_UP, BEND_DOWN, PUNCH, ETCH)
+sheet.export_dxf("bracket_flat.dxf", flat_pattern=True)
+```
+
+For manual view placement, use `FlatPatternView(bracket_part, center=(150, 140), scale=1.0)` or
+`sheet.add_flat_pattern(...)`. Both `FlatPatternView` and `FlatPatternLayout` support Builder
+and Algebraic (`+=`) modes as well as `update_shape()`.
 
 ---
 

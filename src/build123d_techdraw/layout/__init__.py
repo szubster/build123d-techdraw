@@ -13,6 +13,11 @@ from build123d_techdraw.layout.multiview import (
     add_standard_multiview,
     generate_assembly_bom,
 )
+from build123d_techdraw.layout.sheet_metal import (
+    SheetMetalLayout,
+    add_sheet_metal_views,
+    auto_dimension_flat_pattern_view,
+)
 from build123d_techdraw.layout.turned import (
     TurnedLayout,
     add_turned_part_views,
@@ -21,10 +26,13 @@ from build123d_techdraw.layout.turned import (
 
 __all__ = [
     "MultiviewLayout",
+    "SheetMetalLayout",
     "TurnedLayout",
     "add_assembly_bom_and_balloons",
+    "add_sheet_metal_views",
     "add_standard_multiview",
     "add_turned_part_views",
+    "auto_dimension_flat_pattern_view",
     "auto_dimension_sheet",
     "auto_dimension_turned_view",
     "auto_dimension_view",

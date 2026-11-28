@@ -1,9 +1,11 @@
 """ISO 5457 drawing sheets, standard sizes, borders, and coordinate grids."""
 
+from __future__ import annotations
+
 import os
 from collections.abc import Iterable, Sequence
 from enum import Enum
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 import build123d as bd
 
@@ -39,6 +41,12 @@ from build123d_techdraw.annotations.gdt import (
     FeatureControlFrame,
     GDTCharacteristic,
 )
+from build123d_techdraw.annotations.sheet_metal import (
+    BendLineAnnotation,
+    BendTable,
+    PunchMarker,
+    PunchTable,
+)
 from build123d_techdraw.annotations.surface import (
     MaterialRemoval,
     SurfaceFinishSymbol,
@@ -72,6 +80,9 @@ from build123d_techdraw.gpu.hlr import HLRMode
 from build123d_techdraw.gpu.shading import PartColors, ViewStyle
 from build123d_techdraw.layout.linter import LintIssue, run_sheet_lint
 from build123d_techdraw.renderers.theme import Theme, generate_theme_css
+
+if TYPE_CHECKING:
+    from build123d_techdraw.layout.sheet_metal import SheetMetalLayout
 
 SheetItem = SheetDirective | SheetView | TitleBlockInfo | Annotation
 """Anything ``DrawingSheet.add`` accepts (besides iterables of these)."""
@@ -119,7 +130,7 @@ class SheetSize(Enum):
         return self.value[1]
 
     @classmethod
-    def coerce(cls, value: "SheetSize | str") -> "SheetSize":
+    def coerce(cls, value: SheetSize | str) -> SheetSize:
         """Coerce a SheetSize enum or case-insensitive string into a SheetSize."""
         if isinstance(value, cls):
             return value
@@ -663,6 +674,57 @@ class DrawingSheet:
         if view not in self.views:
             self.views.append(view)
         return view
+
+    def add_flat_pattern(
+        self,
+        shape: Any,
+        center: tuple[float, float] = (150.0, 150.0),
+        scale: float = 1.0,
+        *,
+        k_factor: float | str = "din6935",
+        thickness: float | None = None,
+        base_face: bd.Face | None = None,
+        recognize_punches: bool = True,
+        align_longest_horizontal: bool = True,
+        annotate_bends: bool = True,
+        annotate_punches: bool = True,
+        show_bend_extents: bool = False,
+        view_label: str = "FLAT PATTERN",
+        view_label_y: float | None = None,
+        align_to: AlignSpec | None = None,
+    ) -> SheetView:
+        """Unfold a 3D sheet metal part (or wrap a ``FlatPattern``) and add its flat pattern view."""
+        from build123d_techdraw.core.view import project_flat_pattern_to_view
+
+        view = project_flat_pattern_to_view(
+            shape=shape,
+            center_x=center[0],
+            center_y=center[1],
+            scale=scale,
+            k_factor=k_factor,
+            thickness=thickness,
+            base_face=base_face,
+            recognize_punches=recognize_punches,
+            align_longest_horizontal=align_longest_horizontal,
+            view_label=view_label,
+            view_label_y=view_label_y,
+        )
+        self._register_view(view, align_to)
+        if annotate_punches:
+            view.add_punch_markers()
+        if annotate_bends:
+            view.add_bend_annotations(show_bend_extents=show_bend_extents)
+        return view
+
+    def add_sheet_metal_views(
+        self,
+        shape: Any,
+        **kwargs: Any,
+    ) -> SheetMetalLayout:
+        """Create a complete sheet metal drawing layout (flat pattern, 3D iso, bend & punch schedules)."""
+        from build123d_techdraw.layout.sheet_metal import add_sheet_metal_views
+
+        return add_sheet_metal_views(self, shape, **kwargs)
 
     def add_dimension(
         self,
@@ -1499,6 +1561,12 @@ class DrawingSheet:
         notes_svg = self.render_notes() if self.show_notes else ""
 
         has_shaded = any(v.style is not ViewStyle.WIREFRAME for v in self.views)
+        has_sheet_metal = any(
+            v.view_type == ViewType.FLAT_PATTERN or v.flat_pattern is not None for v in self.views
+        ) or any(
+            isinstance(a, (BendLineAnnotation, PunchMarker, BendTable, PunchTable))
+            for a in self.annotations
+        )
         return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 {w} {h}"
@@ -1508,7 +1576,7 @@ class DrawingSheet:
      id="sheet_{self.title_info.drawing_no}">
   <defs>
     <style type="text/css">
-      {generate_theme_css(theme, include_shaded=has_shaded)}
+      {generate_theme_css(theme, include_shaded=has_shaded, include_sheet_metal=has_sheet_metal)}
     </style>
     <pattern id="techGrid" width="10" height="10" patternUnits="userSpaceOnUse">
       <path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid-color)" stroke-width="0.15"/>
@@ -1563,6 +1631,13 @@ class DrawingSheet:
 
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         if flat_pattern:
+            for v in self.views:
+                if v.flat_pattern is not None:
+                    DXFRenderer.export_flat_pattern_to_dxf(
+                        v.flat_pattern, path, dxfversion=dxfversion
+                    )
+                    return
+
             unique_shapes: list[Any] = []
             for v in self.views:
                 if v.shape is not None and v.shape not in unique_shapes:
