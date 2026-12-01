@@ -63,4 +63,6 @@ do it when the user asked to land the PRs.
   `ship.sh` sleeps first and checks `state` instead.
 - Other people's PRs can land on main mid-queue (and bring new errors). If pyright/mypy fails on
   a file the PR doesn't touch, check `origin/main` itself and fix it in a separate PR first.
+- `.github/workflows/ci.yml` only triggers `pull_request` on `[main, master]`, and merged branches
+  are not auto-deleted — retarget stacked PRs with `gh pr edit <n> --base main` after the base merges and before running `ship.sh <n>`, or CI checks will not trigger.
 - The repo does not delete branches on merge; clean up local/remote PR branches only when asked.

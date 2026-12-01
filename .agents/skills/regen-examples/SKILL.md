@@ -12,9 +12,11 @@ must be *looked at*, not just committed.
 
 ## Steps
 
-1. Regenerate (also syncs SVGs into `docs/assets/examples/`):
+1. Regenerate deterministic CPU outputs and verify GPU Lavapipe raster parity (also syncs `.svg`, `.png`, and `.html` into `docs/assets/examples/`):
    ```bash
+   BUILD123D_TECHDRAW_GPU=0 uv run python examples/generate_all.py --no-gpu
    uv run python examples/generate_all.py
+   WGPU_BACKEND_TYPE=Vulkan uv run pytest tests/test_examples.py -k "gpu_example_raster or docs_example_assets" --no-cov
    ```
 2. See what changed:
    ```bash
