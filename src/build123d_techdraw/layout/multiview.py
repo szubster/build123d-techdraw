@@ -573,12 +573,15 @@ def add_standard_multiview(
             if circles is None:
                 look_from, look_up = VIEW_VECTORS.get(v_type, ((0.0, -1.0, 0.0), (0.0, 0.0, 1.0)))
                 circles = []
+                min_arc_rad = math.radians(175.0)
                 try:
                     dwg_v = Drawing(shape, look_from=look_from, look_up=look_up)
                     for edge in dwg_v.visible_lines.edges():
                         if edge.geom_type == bd.GeomType.CIRCLE:
-                            c = edge.arc_center
-                            circles.append((float(c.X), float(c.Y), float(edge.radius)))
+                            r = float(edge.radius)
+                            if r > 1e-4 and float(edge.length) / r >= min_arc_rad:
+                                c = edge.arc_center
+                                circles.append((float(c.X), float(c.Y), r))
                 except Exception:
                     circles = []
             for cx, cy, radius in circles:
@@ -587,29 +590,43 @@ def add_standard_multiview(
                 cm_size = (paper_r + 2.0) * 2.0
                 v_obj.centermark(cx, cy, size=cm_size)
 
-        # 2. Add vertical centerlines to cylindrical features in Front and Right views
+        # 2. Add vertical centerlines to full cylindrical features (> 200 deg sweep)
+        # Merge coaxial spans so counterbores/bosses get a single centerline and corner
+        # fillets/slot ends are omitted.
         try:
+            from build123d_techdraw.recognizers.features import _uv_sweep_deg
+
+            z_spans: dict[tuple[float, float], list[float]] = {}
             cyl_faces = [f for f in shape.faces() if f.geom_type == bd.GeomType.CYLINDER]
             for f in cyl_faces:
+                if _uv_sweep_deg(f) < 200.0:
+                    continue
                 axis = f.axis_of_rotation
-                if axis is None:
+                if axis is None or abs(axis.direction.Z) <= 0.8:
                     continue
                 f_bb = f.bounding_box()
-                if abs(axis.direction.Z) > 0.8:
-                    if layout_obj.front is not None:
-                        layout_obj.front.centerline_vertical(
-                            model_x=float(axis.position.X),
-                            model_y1=float(f_bb.min.Z),
-                            model_y2=float(f_bb.max.Z),
-                            overhang=4.0,
-                        )
-                    if layout_obj.right is not None:
-                        layout_obj.right.centerline_vertical(
-                            model_x=float(axis.position.Y),
-                            model_y1=float(f_bb.min.Z),
-                            model_y2=float(f_bb.max.Z),
-                            overhang=4.0,
-                        )
+                key = (round(float(axis.position.X), 2), round(float(axis.position.Y), 2))
+                z0, z1 = float(f_bb.min.Z), float(f_bb.max.Z)
+                if key in z_spans:
+                    z_spans[key][0] = min(z_spans[key][0], z0)
+                    z_spans[key][1] = max(z_spans[key][1], z1)
+                else:
+                    z_spans[key] = [z0, z1]
+            for (ax_x, ax_y), (z_lo, z_hi) in z_spans.items():
+                if layout_obj.front is not None:
+                    layout_obj.front.centerline_vertical(
+                        model_x=ax_x,
+                        model_y1=z_lo,
+                        model_y2=z_hi,
+                        overhang=4.0,
+                    )
+                if layout_obj.right is not None:
+                    layout_obj.right.centerline_vertical(
+                        model_x=ax_y,
+                        model_y1=z_lo,
+                        model_y2=z_hi,
+                        overhang=4.0,
+                    )
         except Exception:
             pass
 

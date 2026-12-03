@@ -29,7 +29,13 @@ from build123d_techdraw.annotations.dimensions import (
     format_dimension_value,
 )
 from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
-from build123d_techdraw.gpu.sdf import SheetDistanceField, compute_sheet_sdf
+from build123d_techdraw.gpu.sdf import (
+    SheetDistanceField,
+    _sheet_bom_table_bbox,
+    _sheet_notes_bbox,
+    _sheet_revision_table_bbox,
+    compute_sheet_sdf,
+)
 from build123d_techdraw.layout.linter import get_title_block_bbox
 from build123d_techdraw.recognizers.features import (
     RecognizedFeatures,
@@ -86,20 +92,48 @@ class SheetOccupancy:
         )
         self.view_bboxes: list[tuple[SheetView, tuple[float, float, float, float]]] = []
         self.label_bboxes: list[tuple[float, float, float, float]] = []
-        for v in sheet.views:
-            self.view_bboxes.append((v, (v.min_x, v.min_y, v.max_x, v.max_y)))
-            if v.view_label:
-                self.label_bboxes.append(
-                    (v.center_x - 20.0, v.max_y + 1.5, v.center_x + 20.0, v.max_y + 8.5)
-                )
+        self.movable_label_views: set[int] = set()
 
         self.ann_bboxes: list[tuple[float, float, float, float]] = []
+        for sheet_box in (
+            _sheet_bom_table_bbox(sheet),
+            _sheet_revision_table_bbox(sheet),
+            _sheet_notes_bbox(sheet),
+        ):
+            if sheet_box is not None:
+                self.ann_bboxes.append(sheet_box)
         for ann in sheet.annotations:
             if isinstance(ann, CenterMark):
                 continue
             bb = ann.bounding_box_2d()
             if bb is not None:
                 self.ann_bboxes.append(bb)
+
+        for v in sheet.views:
+            self.view_bboxes.append((v, (v.min_x, v.min_y, v.max_x, v.max_y)))
+            if v.view_label:
+                has_below = any(
+                    ov is not v
+                    and ov.center_y > v.center_y + 5.0
+                    and abs(ov.center_x - v.center_x) < 120.0
+                    for ov in sheet.views
+                )
+                probe_below = (v.center_x - 24.0, v.max_y + 2.0, v.center_x + 24.0, v.max_y + 38.0)
+                below_clear = (
+                    not has_below
+                    and v.max_y + 38.0 <= self.bounds[3]
+                    and (
+                        self.tb_bbox is None
+                        or not _bboxes_overlap(probe_below, self.tb_bbox, pad=1.0)
+                    )
+                    and not any(_bboxes_overlap(probe_below, ab, pad=1.0) for ab in self.ann_bboxes)
+                )
+                if below_clear:
+                    self.movable_label_views.add(id(v))
+                else:
+                    self.label_bboxes.append(
+                        (v.center_x - 22.0, v.max_y + 1.5, v.center_x + 22.0, v.max_y + 11.5)
+                    )
 
     def in_bounds(self, bbox: tuple[float, float, float, float]) -> bool:
         """Return True if bbox lies strictly inside sheet drawable margins."""
@@ -263,6 +297,50 @@ def _peer_target_boxes(
     ]
 
 
+def _extension_hits_labels(
+    cand_item: PlannedLinearDim,
+    side: str,
+    tier: int,
+    *,
+    orientation: str,
+    view: SheetView,
+    label_bboxes: Sequence[BBox2D],
+) -> bool:
+    """Return True if a bottom horizontal extension line would intersect a fixed view label."""
+    if orientation != "horizontal" or side != "bottom":
+        return False
+    dist = FIRST_DIM_OFFSET_MM + tier * DIM_STACK_STEP_MM
+    y_lo = view.max_y
+    y_hi = view.max_y + dist
+    x_a = min(cand_item.p1_sheet, cand_item.p2_sheet)
+    x_b = max(cand_item.p1_sheet, cand_item.p2_sheet)
+    return any(
+        y_hi >= l_bb[1]
+        and y_lo <= l_bb[3]
+        and ((l_bb[0] - 1.5 <= x_a <= l_bb[2] + 1.5) or (l_bb[0] - 1.5 <= x_b <= l_bb[2] + 1.5))
+        for l_bb in label_bboxes
+    )
+
+
+def _has_extension_crossing(
+    side_records: Sequence[tuple[float, float, float, float, float]],
+    abs_off: float,
+    c_lo: float,
+    c_hi: float,
+    c_mid: float,
+    c_hw: float,
+) -> bool:
+    """Return True if extension lines of ``abs_off`` would bisect an inner tier's dimension text."""
+    for p_lo, p_hi, p_tlo, p_thi, p_off in side_records:
+        if p_off < abs_off - 0.1 and ((p_tlo <= c_lo <= p_thi) or (p_tlo <= c_hi <= p_thi)):
+            return True
+        if p_off > abs_off + 0.1 and (
+            (c_mid - c_hw <= p_lo <= c_mid + c_hw) or (c_mid - c_hw <= p_hi <= c_mid + c_hw)
+        ):
+            return True
+    return False
+
+
 def _place_stacked_linear_dims(
     planned: list[PlannedLinearDim],
     occupancy: SheetOccupancy,
@@ -328,22 +406,52 @@ def _place_stacked_linear_dims(
             ):
                 side_prefs = [side_prefs[1], side_prefs[0]]
 
+        side_placed: dict[str, list[tuple[float, float, float, float, float]]] = {}
+        view_scale = view.scale if abs(view.scale) > 1e-6 else 1.0
+
         for it in deduped:
             sides_to_try = list(side_prefs)
             if it.preferred_side and it.preferred_side in sides_to_try:
                 sides_to_try.remove(it.preferred_side)
                 sides_to_try.insert(0, it.preferred_side)
 
+            val_str = f"{it.prefix}{format_dimension_value(it.span_mm / view_scale)}"
+            c_lo = min(it.p1_sheet, it.p2_sheet)
+            c_hi = max(it.p1_sheet, it.p2_sheet)
+            c_mid = 0.5 * (c_lo + c_hi)
+            c_hw = max(4.5, 0.5 * len(val_str) * 2.2 + 1.5)
+
             chosen: tuple[tuple[float, float], tuple[float, float], float] | None = None
+            chosen_side = sides_to_try[0]
 
             if sdf is None:
-                for side in sides_to_try:
-                    for tier in range(MAX_STACK_TIERS):
-                        start, end, offset, cand_bbox = _dim_tier_candidate(
-                            view, it, orientation, side, tier
-                        )
-                        if not occupancy.collides(cand_bbox, ignore_view=view):
+                for strict in (True, False):
+                    for side in sides_to_try:
+                        side_recs = side_placed.get(side, ())
+                        for tier in range(MAX_STACK_TIERS):
+                            start, end, offset, cand_bbox = _dim_tier_candidate(
+                                view, it, orientation, side, tier
+                            )
+                            if occupancy.collides(cand_bbox, ignore_view=view):
+                                continue
+                            if strict and (
+                                _extension_hits_labels(
+                                    it,
+                                    side,
+                                    tier,
+                                    orientation=orientation,
+                                    view=view,
+                                    label_bboxes=occupancy.label_bboxes,
+                                )
+                                or _has_extension_crossing(
+                                    side_recs, abs(offset), c_lo, c_hi, c_mid, c_hw
+                                )
+                            ):
+                                continue
                             chosen = (start, end, offset)
+                            chosen_side = side
+                            break
+                        if chosen is not None:
                             break
                     if chosen is not None:
                         break
@@ -351,9 +459,10 @@ def _place_stacked_linear_dims(
                 # SDF-guided tier selection: preserve ISO 129-1 single-side stacking
                 # while checking true 2D SDF clearance against tables, notes, and contours.
                 best_choice: tuple[tuple[float, float], tuple[float, float], float] | None = None
-                best_rank: tuple[int, int, int, float] | None = None
+                best_rank: tuple[int, int, int, int, float] | None = None
 
                 for side_idx, side in enumerate(sides_to_try):
+                    side_recs = side_placed.get(side, ())
                     found_clean_on_side = False
                     for tier in range(MAX_STACK_TIERS):
                         start, end, offset, cand_bbox = _dim_tier_candidate(
@@ -361,15 +470,33 @@ def _place_stacked_linear_dims(
                         )
                         if occupancy.collides(cand_bbox, ignore_view=view):
                             continue
+                        clean_ext = (
+                            0
+                            if (
+                                _extension_hits_labels(
+                                    it,
+                                    side,
+                                    tier,
+                                    orientation=orientation,
+                                    view=view,
+                                    label_bboxes=occupancy.label_bboxes,
+                                )
+                                or _has_extension_crossing(
+                                    side_recs, abs(offset), c_lo, c_hi, c_mid, c_hw
+                                )
+                            )
+                            else 1
+                        )
                         clr = sdf.box_min_clearance(*cand_bbox)
                         # ISO 129-1 7 mm stacking leaves 1.5 mm gap between adjacent 5.5 mm
                         # dim boxes; with 0.5 mm dim padding, adjacent clean tiers have >=0.5 mm.
                         bucket = 2 if clr >= 0.5 else (1 if clr > 0.0 else 0)
-                        rank = (bucket, -side_idx, -tier, min(clr, 6.0))
+                        rank = (clean_ext, bucket, -side_idx, -tier, min(clr, 6.0))
                         if best_rank is None or rank > best_rank:
                             best_rank = rank
                             best_choice = (start, end, offset)
-                        if bucket == 2:
+                            chosen_side = side
+                        if clean_ext == 1 and bucket == 2:
                             found_clean_on_side = True
                             break
                     if found_clean_on_side:
@@ -381,11 +508,11 @@ def _place_stacked_linear_dims(
                     view, it, orientation, sides_to_try[0], 0
                 )
                 chosen = (start, end, offset)
+                chosen_side = sides_to_try[0]
 
             dim_type = (
                 DimensionType.HORIZONTAL if orientation == "horizontal" else DimensionType.VERTICAL
             )
-            view_scale = view.scale if abs(view.scale) > 1e-6 else 1.0
             dim = LinearDimension(
                 start=chosen[0],
                 end=chosen[1],
@@ -397,6 +524,19 @@ def _place_stacked_linear_dims(
                 view=view,
             )
             occupancy.register(dim)
+            side_placed.setdefault(chosen_side, []).append(
+                (c_lo, c_hi, c_mid - c_hw, c_mid + c_hw, abs(chosen[2]))
+            )
+            if (
+                orientation == "horizontal"
+                and chosen[2] > 0.0
+                and id(view) in occupancy.movable_label_views
+            ):
+                dim_bb = dim.bounding_box_2d()
+                new_bot = max(view.bottom_annotation_y, dim_bb[3] + 2.0)
+                view.bottom_annotation_y = new_bot
+                if view.view_label_pos is not None:
+                    view.view_label_pos = (view.view_label_pos[0], new_bot + 8.0)
             if sdf is not None:
                 dim_bb = dim.bounding_box_2d()
                 if orientation == "horizontal" and abs(chosen[1][0] - chosen[0][0]) < 12.0:
@@ -537,6 +677,7 @@ def _place_collision_free_callout(
 ) -> HoleCallout:
     """Place a HoleCallout at the first collision-free outward leader position."""
     tx, ty = target_sheet
+    eff_shelf = max(float(shelf_length), _estimate_hole_callout_shelf(callout_kwargs))
     # Radial outward direction from view center
     vx = tx - view.center_x
     vy = ty - view.center_y
@@ -565,7 +706,7 @@ def _place_collision_free_callout(
             dy = dy_u * dist
             ex = tx + dx
             ey = ty + dy
-            sx = ex + (shelf_length if dx >= 0 else -shelf_length)
+            sx = ex + (eff_shelf if dx >= 0 else -eff_shelf)
             cand_bbox = (
                 min(tx, ex, sx),
                 min(ty, ey) - 4.0,
@@ -586,7 +727,7 @@ def _place_collision_free_callout(
                 dy = dy_u * dist
                 ex = tx + dx
                 ey = ty + dy
-                sx = ex + (shelf_length if dx >= 0 else -shelf_length)
+                sx = ex + (eff_shelf if dx >= 0 else -eff_shelf)
                 cand_bbox = (
                     min(tx, ex, sx),
                     min(ty, ey) - 4.0,
@@ -605,7 +746,7 @@ def _place_collision_free_callout(
     hc = HoleCallout(
         center=target_sheet,
         elbow_offset=best_offset,
-        shelf_length=shelf_length,
+        shelf_length=eff_shelf,
         view=view,
         **callout_kwargs,
     )
@@ -842,6 +983,33 @@ def auto_dimension_views(
     feats: RecognizedFeatures = recognize_features(shape, infer_threads=infer_threads)
     pending_callouts: list[tuple[SheetView, tuple[float, float], list[str]]] = []
 
+    known_axis_coords: dict[str, list[float]] = {
+        "X": [min_x3, max_x3] + [s.step_coord for s in feats.steps if s.axis == "X"],
+        "Y": [min_y3, max_y3] + [s.step_coord for s in feats.steps if s.axis == "Y"],
+        "Z": [min_z3, max_z3] + [s.step_coord for s in feats.steps if s.axis == "Z"],
+    }
+
+    def _boss_height_covered_by_steps(
+        center_3d: tuple[float, float, float],
+        axis_dir: tuple[float, float, float],
+        height: float,
+    ) -> bool:
+        ax, ay, az = axis_dir
+        axis_idx: tuple[str, int] | None = (
+            ("Z", 2)
+            if abs(az) > 0.9
+            else (("Y", 1) if abs(ay) > 0.9 else (("X", 0) if abs(ax) > 0.9 else None))
+        )
+        if axis_idx is None:
+            return False
+        ax_name, idx = axis_idx
+        coords = known_axis_coords[ax_name]
+        b_lo = center_3d[idx] - 0.5 * height
+        b_hi = center_3d[idx] + 0.5 * height
+        return any(abs(b_lo - c) < 0.25 for c in coords) and any(
+            abs(b_hi - c) < 0.25 for c in coords
+        )
+
     def _span_matches_envelope(span_model: float, dir_3d: tuple[float, float, float]) -> bool:
         ax, ay, az = (abs(c) for c in dir_3d)
         if ax > 0.9:
@@ -1024,8 +1192,12 @@ def auto_dimension_views(
                         h_proj = _plan_span_on_view(
                             elev_v, boss.center_3d, boss.axis_dir, boss.height
                         )
-                        if h_proj is not None and not _span_matches_envelope(
-                            boss.height, boss.axis_dir
+                        if (
+                            h_proj is not None
+                            and not _span_matches_envelope(boss.height, boss.axis_dir)
+                            and not _boss_height_covered_by_steps(
+                                boss.center_3d, boss.axis_dir, boss.height
+                            )
                         ):
                             planned_linear.append(
                                 PlannedLinearDim(
@@ -1083,8 +1255,12 @@ def auto_dimension_views(
                                 span_mm=abs(w_proj[2] - w_proj[1]),
                             )
                         )
-                    if elev_v is not None and not _span_matches_envelope(
-                        boss.height, boss.axis_dir
+                    if (
+                        elev_v is not None
+                        and not _span_matches_envelope(boss.height, boss.axis_dir)
+                        and not _boss_height_covered_by_steps(
+                            boss.center_3d, boss.axis_dir, boss.height
+                        )
                     ):
                         h_proj = _plan_span_on_view(
                             elev_v, boss.center_3d, boss.axis_dir, boss.height
@@ -1641,13 +1817,12 @@ def auto_dimension_views(
             created_annotations.append(hc)
 
     if not bcs:
-        pending_holes: list[tuple[SheetView, tuple[float, float], dict[str, Any]]] = []
+        hole_groups: dict[
+            tuple[Any, ...], list[tuple[SheetView, tuple[float, float], dict[str, Any]]]
+        ] = {}
+        hole_sig_order: list[tuple[Any, ...]] = []
         for h in holes:
             sig = ("hole_callout", h.diameter, str(h.depth), h.counterbore_dia, h.countersink_dia)
-            if sig in seen_features:
-                continue
-            seen_features.add(sig)
-
             dx, dy, dz = h.axis_dir
             if abs(dz) > 0.8:
                 v_choice = _pick_view(
@@ -1664,21 +1839,49 @@ def auto_dimension_views(
 
             if v_choice is not None:
                 t_sheet = v_choice.to_sheet_3d(*h.center_3d)
-                pending_holes.append(
-                    (
-                        v_choice,
-                        t_sheet,
-                        {
-                            "diameter": h.diameter,
-                            "depth": h.depth,
-                            "counterbore_dia": h.counterbore_dia,
-                            "counterbore_depth": h.counterbore_depth,
-                            "countersink_dia": h.countersink_dia,
-                            "countersink_angle": h.countersink_angle,
-                            "quantity": h.quantity,
-                        },
-                    )
+                entry = (
+                    v_choice,
+                    t_sheet,
+                    {
+                        "diameter": h.diameter,
+                        "depth": h.depth,
+                        "counterbore_dia": h.counterbore_dia,
+                        "counterbore_depth": h.counterbore_depth,
+                        "countersink_dia": h.countersink_dia,
+                        "countersink_angle": h.countersink_angle,
+                        "quantity": h.quantity,
+                    },
                 )
+                if sig not in seen_features:
+                    seen_features.add(sig)
+                    hole_sig_order.append(sig)
+                hole_groups.setdefault(sig, []).append(entry)
+
+        pending_holes: list[tuple[SheetView, tuple[float, float], dict[str, Any]]] = []
+        for sig in hole_sig_order:
+            cands = hole_groups[sig]
+            if active_sdf is not None and len(cands) > 1:
+
+                def _instance_score(
+                    cand: tuple[SheetView, tuple[float, float], dict[str, Any]],
+                ) -> float:
+                    pt = cand[1]
+                    dim_dist = min(
+                        (
+                            math.hypot(
+                                max(bb[0] - pt[0], 0.0, pt[0] - bb[2]),
+                                max(bb[1] - pt[1], 0.0, pt[1] - bb[3]),
+                            )
+                            for bb in occupancy.ann_bboxes
+                        ),
+                        default=40.0,
+                    )
+                    return min(dim_dist, 30.0) + _local_ring_clearance(active_sdf, pt)
+
+                best_cand = max(cands, key=_instance_score)
+                pending_holes.append(best_cand)
+            else:
+                pending_holes.append(cands[0])
 
         if active_sdf is not None:
             # Place widest / tightest hole callouts first while protecting peer targets

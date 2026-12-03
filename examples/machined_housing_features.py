@@ -3,16 +3,16 @@
 Demonstrates unified B-Rep Attributed Adjacency Graph (AAG) recognition via
 ``recognize_features()`` on a CNC machined aluminum housing containing:
 
-- A blind filleted rectangular pocket (``34 x 24 x 8 mm``, ``R4`` corners)
-- A through obround slot (``10 x 28 mm`` THRU) with ISO centerline
-- An open channel slot (``12 x 6 mm``) across the right flange
-- An external rectangular boss (``34 x 34 x 14 mm``) with a ``Ø16 mm`` bore and
+- A blind filleted rectangular pocket (``28 x 22 x 8 mm``, ``R4`` corners)
+- A through obround slot (``10 x 26 mm`` THRU) with ISO centerline
+- An open channel slot (``10 x 6 mm``) across the right flange
+- An external rectangular boss (``28 x 28 x 14 mm``) with a ``Ø16 mm`` bore and
   broached DIN 6885 hub keyway (``5 x 2.3 mm``)
 - A stiffening gusset rib (``6 mm`` thick) bracing the rectangular boss
 - Mounting holes (``2x Ø7 mm`` THRU)
 
-And renders a lint-clean A3 ISO first-angle engineering drawing in Builder Mode
-using SDF-guided collision-avoiding auto-dimensioning.
+And renders a lint-clean A3 ISO first-angle engineering drawing at true ``1:1``
+scale in Builder Mode using SDF-guided collision-avoiding auto-dimensioning.
 """
 
 from __future__ import annotations
@@ -40,49 +40,49 @@ from build123d_techdraw.layout.auto_dimension import auto_dimension_sheet
 def build_machined_housing() -> bd.Compound | bd.Solid:
     """Build the CNC machined aluminum housing with all 6 recognized feature families."""
     with bd.BuildPart() as bp:
-        # Base mounting plate: 140 x 90 x 18 mm
-        bd.Box(140.0, 90.0, 18.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        # Base mounting plate: 116 x 74 x 18 mm
+        bd.Box(116.0, 74.0, 18.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
 
-        # External rectangular boss (34 x 34 x 14 mm)
-        with bd.Locations((14.0, -4.0, 18.0)):
-            bd.Box(34.0, 34.0, 14.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        # External rectangular boss (28 x 28 x 14 mm)
+        with bd.Locations((4.0, -4.0, 18.0)):
+            bd.Box(28.0, 28.0, 14.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
 
         # Stiffening gusset rib bracing the -X boss face (6 mm thick along Y)
         with bd.BuildSketch(bd.Plane.XZ.offset(4.0)):
             with bd.BuildLine():
-                bd.Polyline((-3.0, 18.0), (-3.0, 30.0), (-19.0, 18.0), close=True)
+                bd.Polyline((-10.0, 18.0), (-10.0, 30.0), (-20.0, 18.0), close=True)
             bd.make_face()
         bd.extrude(amount=3.0, both=True)
 
-        # Blind filleted rectangular pocket (34 x 24 x 8 mm, R4)
-        with bd.BuildSketch(bd.Plane.XY.offset(18.0)), bd.Locations((-42.0, -14.0)):
-            bd.RectangleRounded(34.0, 24.0, 4.0)
+        # Blind filleted rectangular pocket (28 x 22 x 8 mm, R4)
+        with bd.BuildSketch(bd.Plane.XY.offset(18.0)), bd.Locations((-38.0, -14.0)):
+            bd.RectangleRounded(28.0, 22.0, 4.0)
         bd.extrude(amount=-8.0, mode=bd.Mode.SUBTRACT)
 
-        # Through obround slot (10 x 28 mm THRU)
-        with bd.BuildSketch(bd.Plane.XY.offset(18.0)), bd.Locations((-42.0, 22.0)):
-            bd.SlotOverall(28.0, 10.0)
+        # Through obround slot (10 x 26 mm THRU)
+        with bd.BuildSketch(bd.Plane.XY.offset(18.0)), bd.Locations((-37.0, 19.0)):
+            bd.SlotOverall(26.0, 10.0)
         bd.extrude(amount=-18.0, mode=bd.Mode.SUBTRACT)
 
-        # Open channel slot across the right flange (12 mm wide x 6 mm deep)
-        with bd.Locations((54.0, 0.0, 18.0)):
+        # Open channel slot across the right flange (10 mm wide x 6 mm deep)
+        with bd.Locations((45.0, 0.0, 18.0)):
             bd.Box(
-                12.0,
-                92.0,
+                10.0,
+                76.0,
                 6.0,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
                 mode=bd.Mode.SUBTRACT,
             )
 
         # Central through bore (Ø16 mm) + broached hub keyway (5 x 2.3 mm)
-        with bd.Locations((14.0, -4.0, 0.0)):
+        with bd.Locations((4.0, -4.0, 0.0)):
             bd.Cylinder(
                 8.0,
                 32.0,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
                 mode=bd.Mode.SUBTRACT,
             )
-        with bd.Locations((14.0, -4.0 + 8.0 + 2.3 / 2.0 - 0.5, 0.0)):
+        with bd.Locations((4.0, -4.0 + 8.0 + 2.3 / 2.0 - 0.5, 0.0)):
             bd.Box(
                 5.0,
                 2.3 + 1.0,
@@ -91,8 +91,8 @@ def build_machined_housing() -> bd.Compound | bd.Solid:
                 mode=bd.Mode.SUBTRACT,
             )
 
-        # 2x Ø7 mm mounting holes
-        with bd.Locations((14.0, 30.0, 0.0), (-10.0, 30.0, 0.0)):
+        # 2x Ø7 mm THRU mounting holes clear of the boss, gusset, and channel
+        with bd.Locations((27.0, 24.0, 0.0), (27.0, -24.0, 0.0)):
             bd.Cylinder(
                 3.5,
                 18.0,
@@ -112,8 +112,8 @@ def generate_machined_housing_features(output_dir: Path) -> None:
     feats = recognize_features(part)
     assert len(feats.pockets) == 1
     assert feats.pockets[0].shape_kind == "rectangular"
-    assert abs(feats.pockets[0].width - 24.0) < 0.2
-    assert abs(feats.pockets[0].length - 34.0) < 0.2
+    assert abs(feats.pockets[0].width - 22.0) < 0.2
+    assert abs(feats.pockets[0].length - 28.0) < 0.2
     assert feats.pockets[0].depth == 8.0
     assert abs((feats.pockets[0].corner_radius or 0.0) - 4.0) < 0.2
 
@@ -127,7 +127,7 @@ def generate_machined_housing_features(output_dir: Path) -> None:
 
     assert len(feats.bosses) == 1
     assert feats.bosses[0].shape_kind == "rectangular"
-    assert abs((feats.bosses[0].width or 0.0) - 34.0) < 0.2
+    assert abs((feats.bosses[0].width or 0.0) - 28.0) < 0.2
     assert abs(feats.bosses[0].height - 14.0) < 0.2
 
     assert len(feats.ribs) == 1
@@ -136,6 +136,7 @@ def generate_machined_housing_features(output_dir: Path) -> None:
 
     hole_dias = sorted(round(h.diameter, 1) for h in feats.holes)
     assert 7.0 in hole_dias and 16.0 in hole_dias
+    assert all(h.depth == "THRU" for h in feats.holes if abs(h.diameter - 7.0) < 0.2)
     # Pocket R4 corners and obround R5 ends must not leak into recognize_holes()
     assert all(round(h.diameter, 1) not in (8.0, 10.0) for h in feats.holes)
 
@@ -152,8 +153,8 @@ def generate_machined_housing_features(output_dir: Path) -> None:
         )
         StandardMultiview(
             shape=part,
-            scale=0.8,
-            spacing=30.0,
+            scale=1.0,
+            spacing=28.0,
             show_hidden=True,
             auto_dimensions=False,
             auto_centerlines=True,

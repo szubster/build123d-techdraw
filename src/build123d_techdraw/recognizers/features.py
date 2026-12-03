@@ -2062,12 +2062,51 @@ def _detect_holes_in_aag(
         )
         pos = axis.position + axis.direction * t_mid
 
+        grp_set = {node.idx for node in grp}
+        has_floor = False
+        min_open_exit = False
+        max_open_exit = False
+        t_lo = min(ts) if ts else 0.0
+        t_hi = max(ts) if ts else 0.0
+        for node in grp:
+            for lnk in node.links:
+                if lnk.other_idx in grp_set:
+                    continue
+                ond = aag.nodes[lnk.other_idx]
+                t_lnk = float((lnk.midpoint - axis.position).dot(axis.direction))
+                if lnk.convexity == "concave":
+                    if ond.geom_type == bd.GeomType.PLANE and ond.normal is not None:
+                        if abs(float(ond.normal.dot(axis.direction))) > 0.9:
+                            has_floor = True
+                    elif ond.geom_type == bd.GeomType.CONE:
+                        c_bb = ond.face.bounding_box()
+                        max_span = max(float(c_bb.size.X), float(c_bb.size.Y), float(c_bb.size.Z))
+                        if max_span <= dia + 0.25:
+                            has_floor = True
+                        elif ts:
+                            if abs(t_lnk - t_lo) <= abs(t_lnk - t_hi):
+                                min_open_exit = True
+                            else:
+                                max_open_exit = True
+                elif (
+                    lnk.convexity in ("convex", "tangent")
+                    and ts
+                    and (abs(t_lnk - t_lo) < 0.25 or abs(t_lnk - t_hi) < 0.25)
+                ):
+                    # Only axial (circular) end seams count as open hole exits, not lateral keyway walls
+                    if abs(t_lnk - t_lo) <= abs(t_lnk - t_hi):
+                        min_open_exit = True
+                    else:
+                        max_open_exit = True
+
         solid_dim = float(
             bb_solid.size.Z
             if abs(axis.direction.Z) > 0.8
             else (bb_solid.size.Y if abs(axis.direction.Y) > 0.8 else bb_solid.size.X)
         )
-        is_thru = abs(f_len - solid_dim) < 1.0 or f_len >= solid_dim - 0.5
+        is_thru = (not has_floor and min_open_exit and max_open_exit) or (
+            abs(f_len - solid_dim) < 1.0 or f_len >= solid_dim - 0.5
+        )
         depth_val: float | str = "THRU" if is_thru else round(f_len, 2)
 
         raw_holes.append(

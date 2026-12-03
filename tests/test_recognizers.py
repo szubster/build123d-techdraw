@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import build123d as bd
 
+from build123d_techdraw.annotations.centerlines import Centerline, CenterMark
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
 from build123d_techdraw.layout.multiview import add_standard_multiview
 from build123d_techdraw.recognizers.features import (
@@ -334,3 +335,66 @@ def test_recognize_ribs_gusset_radial_and_web_and_exclusions() -> None:
     steps_clean = recognize_steps(st_bp.part, exclude_features=True)
     assert len(steps_clean) < len(steps_raw)
     assert all(round(s.step_coord, 1) != 15.0 for s in steps_clean)
+
+
+def test_thru_hole_on_stepped_plate_and_no_corner_fillet_centerlines() -> None:
+    """Verify THRU vs blind depth on stepped bossed parts and no centerlines on 90° corner fillets."""
+    # Stepped plate (18 mm) + taller boss (14 mm -> 32 mm overall)
+    # Flange through hole (Ø7, 18 mm) must be THRU; blind hole (Ø6, 10 mm) must stay numeric.
+    with bd.BuildPart() as stepped_bp:
+        bd.Box(110.0, 70.0, 18.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.Locations((24.0, 0.0, 18.0)):
+            bd.Box(26.0, 26.0, 14.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.Locations((-28.0, 16.0, 0.0)):
+            bd.Cylinder(
+                3.5,
+                18.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                mode=bd.Mode.SUBTRACT,
+            )
+        with bd.Locations((-28.0, -16.0, 18.0)):
+            bd.Cylinder(
+                3.0,
+                10.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
+                mode=bd.Mode.SUBTRACT,
+            )
+    assert stepped_bp.part is not None
+
+    holes = recognize_holes(stepped_bp.part)
+    thru_h = next(h for h in holes if abs(h.diameter - 7.0) < 0.2)
+    blind_h = next(h for h in holes if abs(h.diameter - 6.0) < 0.2)
+    assert thru_h.depth == "THRU"
+    assert isinstance(blind_h.depth, float) and abs(blind_h.depth - 10.0) < 0.2
+
+    # Filleted rectangular pocket (R4, 90° corners) + single Ø8 through hole:
+    # auto_centerlines must emit centermark/centerline ONLY for the full hole, never 90° fillets.
+    with bd.BuildPart() as filleted_bp:
+        bd.Box(100.0, 70.0, 16.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.BuildSketch(bd.Plane.XY.offset(16.0)), bd.Locations((-20.0, 0.0)):
+            bd.RectangleRounded(30.0, 22.0, 4.0)
+        bd.extrude(amount=-6.0, mode=bd.Mode.SUBTRACT)
+        with bd.Locations((24.0, 0.0, 0.0)):
+            bd.Cylinder(
+                4.0,
+                16.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                mode=bd.Mode.SUBTRACT,
+            )
+    assert filleted_bp.part is not None
+
+    sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    mv = add_standard_multiview(
+        sheet,
+        filleted_bp.part,
+        scale=1.0,
+        show_hidden=True,
+        auto_centerlines=True,
+        auto_dimensions=False,
+    )
+    assert mv.top is not None
+    assert mv.front is not None
+    top_cmarks = [a for a in mv.top.annotations if isinstance(a, CenterMark)]
+    front_clines = [a for a in mv.front.annotations if isinstance(a, Centerline)]
+    assert len(top_cmarks) == 1
+    assert len(front_clines) == 1

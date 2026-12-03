@@ -2102,12 +2102,16 @@ def _compute_view_projection(
     hidden_edges = dwg.hidden_lines.edges() if show_hidden else []
 
     # Cache projected visible circles for auto_centerlines (avoids a second Drawing() pass)
+    # Exclude corner fillets (< 175 deg arc) while retaining full holes and 180 deg slot ends.
     visible_circles: list[tuple[float, float, float]] = []
+    min_arc_rad = math.radians(175.0)
     for v_edge in v_edges:
         if v_edge.geom_type == bd.GeomType.CIRCLE:
             with contextlib.suppress(Exception):
-                c = v_edge.arc_center
-                visible_circles.append((float(c.X), float(c.Y), float(v_edge.radius)))
+                r = float(v_edge.radius)
+                if r > 1e-4 and float(v_edge.length) / r >= min_arc_rad:
+                    c = v_edge.arc_center
+                    visible_circles.append((float(c.X), float(c.Y), r))
 
     # Filter out hidden lines that coincide with visible edges and render hidden layer first
     if show_hidden and len(hidden_edges) > 0:
