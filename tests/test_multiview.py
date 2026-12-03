@@ -1,5 +1,6 @@
 """Unit and integration tests for multi-view declarative layouts and BOM callouts."""
 
+import math
 from typing import Any
 
 import build123d as bd
@@ -14,8 +15,10 @@ from build123d_techdraw import (
     add_standard_multiview,
     generate_assembly_bom,
     get_part_info,
+    run_sheet_lint,
     set_part_info,
 )
+from build123d_techdraw.gpu.sdf import _segments_intersect, compute_sheet_sdf
 from build123d_techdraw.layout.multiview import projected_view_extent
 
 
@@ -306,3 +309,64 @@ def test_assembly_bom_uses_part_info_and_build123d_material() -> None:
     assert bom["Guide Pin"].material == "ALU G6061 T6"
     assert bom["Washer"].part_no == f"PART-{bom['Washer'].item_no:03d}"
     assert bom["Washer"].material == "STANDARD"
+
+
+def test_assembly_bom_balloons_outside_silhouette_distinct_targets_and_no_crossings() -> None:
+    """BOM balloons land on distinct visible surfaces outside the view silhouette cleanly."""
+    # Coaxial housing + bushing + shaft + end cap + bolt (mimics flanged bearing assembly)
+    housing = (bd.Pos(0.0, 0.0, 20.0) * bd.Box(90.0, 44.0, 40.0)) - (
+        bd.Rot(90.0, 0.0, 0.0) * bd.Pos(0.0, 20.0, 0.0) * bd.Cylinder(radius=14.0, height=56.0)
+    )
+    housing = (bd.Pos(0.0, 0.0, 6.0) * bd.Box(96.0, 50.0, 12.0)) + housing
+    housing.label = "Housing"
+
+    bushing = (
+        bd.Pos(0.0, 22.0, 20.0) * bd.Rot(90.0, 0.0, 0.0) * bd.Cylinder(radius=13.9, height=8.0)
+    ) - (bd.Pos(0.0, 22.0, 20.0) * bd.Rot(90.0, 0.0, 0.0) * bd.Cylinder(radius=8.0, height=12.0))
+    bushing.label = "Bushing"
+
+    shaft = bd.Pos(0.0, 6.0, 20.0) * bd.Rot(90.0, 0.0, 0.0) * bd.Cylinder(radius=7.9, height=78.0)
+    shaft.label = "Shaft"
+
+    cap = (
+        bd.Pos(0.0, 28.0, 20.0) * bd.Rot(90.0, 0.0, 0.0) * bd.Cylinder(radius=22.0, height=6.0)
+    ) - (bd.Pos(0.0, 28.0, 20.0) * bd.Rot(90.0, 0.0, 0.0) * bd.Cylinder(radius=9.5, height=10.0))
+    cap.label = "End Cap"
+
+    bolt = bd.Pos(16.0, 31.0, 32.0) * bd.Rot(90.0, 0.0, 0.0) * bd.Cylinder(radius=3.0, height=10.0)
+    bolt.label = "Bolt"
+
+    assembly = bd.Compound(children=[housing, bushing, shaft, cap, bolt])
+    sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    iso = sheet.add_view(
+        assembly,
+        view_type=ViewType.ISOMETRIC,
+        center=(260.0, 115.0),
+        scale=0.6,
+        show_hidden=False,
+        view_label="ISOMETRIC ASSEMBLY",
+    )
+
+    sdf_geom = compute_sheet_sdf(sheet, gpu=False, include_annotations=False)
+    items, balloons = add_assembly_bom_and_balloons(
+        sheet,
+        assembly,
+        target_view=iso,
+        balloon_distance=26.0,
+        balloon_radius=4.2,
+    )
+
+    assert len(items) == 5
+    assert len(balloons) == 5
+    assert all(b in iso.annotations for b in balloons)
+
+    # Targets must be distinct rather than stacking onto the coaxial centerline
+    for i, bi in enumerate(balloons):
+        assert sdf_geom.query_clearance(*bi.balloon_center) >= bi.radius - 0.5
+        for bj in balloons[i + 1 :]:
+            assert math.hypot(bi.target[0] - bj.target[0], bi.target[1] - bj.target[1]) >= 2.0
+            assert not _segments_intersect(
+                bi.target, bi.balloon_center, bj.target, bj.balloon_center
+            )
+
+    assert run_sheet_lint(sheet) == []

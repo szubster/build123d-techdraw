@@ -246,7 +246,7 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
     )
     section.bottom_annotation_y = section.max_y + 13.0
 
-    # Automated assembly BOM table + radiating balloons on the isometric view
+    # Automated assembly BOM table + non-overlapping balloons on the isometric view
     add_assembly_bom_and_balloons(
         sheet=sheet,
         assembly=assembly,
@@ -254,7 +254,6 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
         balloon_distance=26.0,
         balloon_radius=4.2,
     )
-    iso.bottom_annotation_y = max(iso.bottom_annotation_y, iso.max_y + 30.0)
 
     return sheet
 
