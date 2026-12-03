@@ -100,3 +100,6 @@ All outputs are written to the `examples/output/` directory.
 
 ### 13. Custom Corporate Title Block & Template Engine
 ![Custom Corporate Title Block Template](output/custom_title_block_template.svg)
+
+### 14. Machined Housing Features (Pockets, Slots, Keyways, Bosses, Ribs)
+![Machined Housing Features](output/machined_housing_features.svg)

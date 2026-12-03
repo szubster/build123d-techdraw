@@ -37,6 +37,9 @@ from build123d_techdraw.core.view import (
 )
 from build123d_techdraw.gpu.shading import PartColors, ViewStyle
 
+if TYPE_CHECKING:
+    from build123d_techdraw.gpu.sdf import SheetDistanceField
+
 FIRST_ANGLE = "first_angle"
 """ISO 128-3 / ISO 5456-2 default projection method (ISO "method E")."""
 THIRD_ANGLE = "third_angle"
@@ -228,6 +231,11 @@ class MultiviewLayout(SheetDirective):
         self,
         shape: Any | None = None,
         tolerance: str | None = None,
+        infer_threads: bool = False,
+        *,
+        use_sdf: bool = False,
+        gpu: bool | None = None,
+        sdf: SheetDistanceField | None = None,
     ) -> list[Any]:
         """Run smart collision-avoiding auto-dimensioning across all views in this layout."""
         from build123d_techdraw.layout.auto_dimension import auto_dimension_views
@@ -245,6 +253,10 @@ class MultiviewLayout(SheetDirective):
             shape=target_shape,
             views_map=self.views,
             tolerance=tolerance,
+            infer_threads=infer_threads,
+            use_sdf=use_sdf,
+            gpu=gpu,
+            sdf=sdf,
         )
 
 

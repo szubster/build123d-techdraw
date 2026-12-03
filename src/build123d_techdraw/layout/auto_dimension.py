@@ -22,20 +22,18 @@ from build123d_techdraw.annotations.callouts import (
     LeaderNote,
     leader_bbox_2d,
 )
-from build123d_techdraw.annotations.centerlines import CenterMark
+from build123d_techdraw.annotations.centerlines import Centerline, CenterMark
 from build123d_techdraw.annotations.dimensions import (
     DimensionType,
     LinearDimension,
     format_dimension_value,
 )
-from build123d_techdraw.core.view import ViewType
+from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
 from build123d_techdraw.gpu.sdf import SheetDistanceField, compute_sheet_sdf
 from build123d_techdraw.layout.linter import get_title_block_bbox
 from build123d_techdraw.recognizers.features import (
-    recognize_bolt_circles,
-    recognize_bosses,
-    recognize_holes,
-    recognize_steps,
+    RecognizedFeatures,
+    recognize_features,
 )
 
 if TYPE_CHECKING:
@@ -387,6 +385,7 @@ def _place_stacked_linear_dims(
             dim_type = (
                 DimensionType.HORIZONTAL if orientation == "horizontal" else DimensionType.VERTICAL
             )
+            view_scale = view.scale if abs(view.scale) > 1e-6 else 1.0
             dim = LinearDimension(
                 start=chosen[0],
                 end=chosen[1],
@@ -394,6 +393,7 @@ def _place_stacked_linear_dims(
                 dim_type=dim_type,
                 prefix=it.prefix,
                 tolerance=it.tolerance,
+                nominal=it.span_mm / view_scale,
                 view=view,
             )
             occupancy.register(dim)
@@ -498,6 +498,18 @@ def _place_sdf_callout(
             target_sheet, off, est_shelf, occupancy, reserved_target_boxes
         ),
     )
+    if reserved_target_boxes and not _is_linter_clean_leader(
+        target_sheet, elbow_offset, est_shelf, occupancy
+    ):
+        elbow_offset = sdf.find_best_leader_elbow(
+            target_sheet,
+            shelf_length_mm=est_shelf,
+            text_height_mm=8.0,
+            min_dist_mm=12.0,
+            max_dist_mm=65.0,
+            avoid_leader_crossings=True,
+            validator=lambda off: _is_linter_clean_leader(target_sheet, off, est_shelf, occupancy),
+        )
 
     hc = HoleCallout(
         center=target_sheet,
@@ -601,6 +613,171 @@ def _place_collision_free_callout(
     return hc
 
 
+def _pick_feature_views(
+    views_map: dict[ViewType, SheetView],
+    axis_dir: tuple[float, float, float],
+) -> tuple[SheetView | None, SheetView | None]:
+    """Return ``(plan_view, elev_view)`` for a feature oriented along ``axis_dir``."""
+    ax, ay, az = axis_dir
+    if abs(az) > 0.8:
+        plan_v = _pick_view(views_map, [ViewType.TOP, ViewType.BOTTOM])
+        elev_v = _pick_view(
+            views_map, [ViewType.FRONT, ViewType.RIGHT, ViewType.LEFT, ViewType.REAR]
+        )
+        return plan_v, elev_v
+    if abs(ay) > 0.8:
+        plan_v = _pick_view(views_map, [ViewType.FRONT, ViewType.REAR])
+        elev_v = _pick_view(
+            views_map, [ViewType.RIGHT, ViewType.LEFT, ViewType.TOP, ViewType.BOTTOM]
+        )
+        return plan_v, elev_v
+    if abs(ax) > 0.8:
+        plan_v = _pick_view(views_map, [ViewType.RIGHT, ViewType.LEFT])
+        elev_v = _pick_view(
+            views_map, [ViewType.FRONT, ViewType.TOP, ViewType.REAR, ViewType.BOTTOM]
+        )
+        return plan_v, elev_v
+
+    best_plan: SheetView | None = None
+    best_plan_dot = -1.0
+    best_elev: SheetView | None = None
+    best_elev_dot = 2.0
+    for vt, view in views_map.items():
+        if vt not in VIEW_VECTORS:
+            continue
+        lx, ly, lz = VIEW_VECTORS[vt][0]
+        l_norm = math.sqrt(lx * lx + ly * ly + lz * lz) or 1.0
+        dot = abs((ax * lx + ay * ly + az * lz) / l_norm)
+        if dot > best_plan_dot:
+            best_plan_dot = dot
+            best_plan = view
+        if dot < best_elev_dot:
+            best_elev_dot = dot
+            best_elev = view
+    return best_plan, best_elev
+
+
+def _plan_span_on_view(
+    view: SheetView,
+    center_3d: tuple[float, float, float],
+    dir_3d: tuple[float, float, float],
+    span_model: float,
+) -> tuple[str, float, float] | None:
+    """Project a centered 3D span onto ``view``; return ``(orientation, p1, p2)`` if axis-aligned."""
+    if span_model <= 1e-3:
+        return None
+    half = 0.5 * span_model
+    cx, cy, cz = center_3d
+    dx, dy, dz = dir_3d
+    x1, y1 = view.to_sheet_3d(cx - half * dx, cy - half * dy, cz - half * dz)
+    x2, y2 = view.to_sheet_3d(cx + half * dx, cy + half * dy, cz + half * dz)
+    adx = abs(x2 - x1)
+    ady = abs(y2 - y1)
+    if ady < 0.05 and adx > 1e-3:
+        return ("horizontal", x1, x2)
+    if adx < 0.05 and ady > 1e-3:
+        return ("vertical", y1, y2)
+    return None
+
+
+def _place_feature_callout(
+    view: SheetView,
+    target_sheet: tuple[float, float],
+    lines: list[str],
+    occupancy: SheetOccupancy,
+    active_sdf: SheetDistanceField | None,
+    *,
+    reserved_target_boxes: Sequence[BBox2D] = (),
+    font_size: float = 2.8,
+) -> LeaderNote:
+    """Place a ``LeaderNote`` for a non-cylindrical feature with SDF or occupancy avoidance."""
+    max_chars = max((len(line) for line in lines), default=6)
+    eff_shelf = max(18.0, max_chars * (font_size * 0.62) + 4.5)
+    text_h = max(8.0, 3.4 * len(lines) + 3.0)
+
+    if active_sdf is not None:
+        elbow_offset = active_sdf.find_best_leader_elbow(
+            target_sheet,
+            shelf_length_mm=eff_shelf,
+            text_height_mm=text_h,
+            min_dist_mm=12.0,
+            max_dist_mm=65.0,
+            avoid_leader_crossings=True,
+            validator=lambda off: _is_linter_clean_leader(
+                target_sheet, off, eff_shelf, occupancy, reserved_target_boxes
+            ),
+        )
+        if reserved_target_boxes and not _is_linter_clean_leader(
+            target_sheet, elbow_offset, eff_shelf, occupancy
+        ):
+            elbow_offset = active_sdf.find_best_leader_elbow(
+                target_sheet,
+                shelf_length_mm=eff_shelf,
+                text_height_mm=text_h,
+                min_dist_mm=12.0,
+                max_dist_mm=65.0,
+                avoid_leader_crossings=True,
+                validator=lambda off: _is_linter_clean_leader(
+                    target_sheet, off, eff_shelf, occupancy
+                ),
+            )
+    else:
+        tx, ty = target_sheet
+        vx = tx - view.center_x
+        vy = ty - view.center_y
+        v_len = math.hypot(vx, vy)
+        ux, uy = (vx / v_len, vy / v_len) if v_len > 1e-3 else (0.707, -0.707)
+        base_dirs = [
+            (ux, uy),
+            (0.75, -0.65),
+            (-0.75, -0.65),
+            (0.75, 0.65),
+            (-0.75, 0.65),
+            (0.95, -0.35),
+            (-0.95, -0.35),
+            (0.95, 0.35),
+            (-0.95, 0.35),
+        ]
+        elbow_offset = (20.0, -15.0)
+        found = False
+        for check_geom in (True, False):
+            for dist in (18.0, 26.0, 34.0):
+                for dx_u, dy_u in base_dirs:
+                    off = (dx_u * dist, dy_u * dist)
+                    cand_bbox = leader_bbox_2d(target_sheet, off, eff_shelf)
+                    if not occupancy.collides(
+                        cand_bbox, ignore_view=view, check_own_view_geom=check_geom
+                    ) and _bbox_is_linter_clean(cand_bbox, occupancy, reserved_target_boxes):
+                        elbow_offset = off
+                        found = True
+                        break
+                if found:
+                    break
+            if found:
+                break
+
+    note = LeaderNote(
+        target=target_sheet,
+        lines=lines,
+        elbow_offset=elbow_offset,
+        shelf_length=eff_shelf,
+        terminator="arrow",
+        font_size=font_size,
+        view=view,
+    )
+    occupancy.register(note)
+    if active_sdf is not None:
+        shelf_box = _leader_shelf_bbox(
+            target_sheet, note.elbow_offset, eff_shelf, text_height_mm=text_h
+        )
+        active_sdf.mark_occupied_box(shelf_box, pad_mm=1.5)
+        active_sdf.register_leader_segment(
+            target_sheet,
+            (target_sheet[0] + note.elbow_offset[0], target_sheet[1] + note.elbow_offset[1]),
+        )
+    return note
+
+
 def auto_dimension_views(
     sheet: DrawingSheet,
     shape: bd.Solid | bd.Compound | Any,
@@ -634,10 +811,46 @@ def auto_dimension_views(
 
     bbox = shape.bounding_box()
     min_x3, min_y3, min_z3 = float(bbox.min.X), float(bbox.min.Y), float(bbox.min.Z)
-    max_x3, max_y3 = float(bbox.max.X), float(bbox.max.Y)
+    max_x3, max_y3, max_z3 = float(bbox.max.X), float(bbox.max.Y), float(bbox.max.Z)
+    env_x = max_x3 - min_x3
+    env_y = max_y3 - min_y3
+    env_z = max_z3 - min_z3
 
     front_v = _pick_view(views_map, [ViewType.FRONT, ViewType.REAR])
     top_v = _pick_view(views_map, [ViewType.TOP, ViewType.BOTTOM])
+
+    env_cx = 0.5 * (min_x3 + max_x3)
+    env_cy = 0.5 * (min_y3 + max_y3)
+    env_cz = 0.5 * (min_z3 + max_z3)
+
+    def _outer_corner_point(
+        center_3d: tuple[float, float, float],
+        l_dir: tuple[float, float, float],
+        w_dir: tuple[float, float, float],
+        off_l: float,
+        off_w: float,
+    ) -> tuple[float, float, float]:
+        rel = (center_3d[0] - env_cx, center_3d[1] - env_cy, center_3d[2] - env_cz)
+        s_l = -1.0 if (rel[0] * l_dir[0] + rel[1] * l_dir[1] + rel[2] * l_dir[2]) < 0.0 else 1.0
+        s_w = -1.0 if (rel[0] * w_dir[0] + rel[1] * w_dir[1] + rel[2] * w_dir[2]) < 0.0 else 1.0
+        return (
+            center_3d[0] + s_l * off_l * l_dir[0] + s_w * off_w * w_dir[0],
+            center_3d[1] + s_l * off_l * l_dir[1] + s_w * off_w * w_dir[1],
+            center_3d[2] + s_l * off_l * l_dir[2] + s_w * off_w * w_dir[2],
+        )
+
+    feats: RecognizedFeatures = recognize_features(shape, infer_threads=infer_threads)
+    pending_callouts: list[tuple[SheetView, tuple[float, float], list[str]]] = []
+
+    def _span_matches_envelope(span_model: float, dir_3d: tuple[float, float, float]) -> bool:
+        ax, ay, az = (abs(c) for c in dir_3d)
+        if ax > 0.9:
+            return span_model >= env_x - 0.2
+        if ay > 0.9:
+            return span_model >= env_y - 0.2
+        if az > 0.9:
+            return span_model >= env_z - 0.2
+        return False
 
     # ------------------------------------------------------------------
     # 1. Overall Envelope Dimensions (X, Y, Z) - each assigned once
@@ -699,7 +912,7 @@ def auto_dimension_views(
     # ------------------------------------------------------------------
     # 2. Planar Steps / Shoulders - canonical view per step axis
     # ------------------------------------------------------------------
-    for step in recognize_steps(shape):
+    for step in feats.steps:
         feat_key = ("step", step.axis, round(step.step_coord, 2))
         if feat_key in seen_features:
             continue
@@ -770,59 +983,582 @@ def auto_dimension_views(
                     )
 
     # ------------------------------------------------------------------
-    # 3. External Cylindrical Bosses / Shafts - canonical side view
+    # 3. External Bosses / Shafts (cylindrical + prismatic)
     # ------------------------------------------------------------------
-    for boss in recognize_bosses(shape):
-        dx, dy, dz = boss.axis_dir
-        axis_tag = "Z" if abs(dz) > 0.8 else ("Y" if abs(dy) > 0.8 else "X")
-        boss_key = ("boss", axis_tag, round(boss.diameter, 2))
-        if boss_key in seen_features:
-            continue
-
-        # Skip if diameter equals overall envelope width/depth already dimensioned
-        if (
-            axis_tag == "Z"
-            and abs(boss.diameter - (max_x3 - min_x3)) < 0.2
-            and abs(boss.diameter - (max_y3 - min_y3)) < 0.2
-        ):
-            # Turned part: still useful to show Ø prefix on Front if not duplicated, skip if box-like
-            pass
-
-        if axis_tag == "Z":
-            target_v = _pick_view(views_map, [ViewType.FRONT, ViewType.RIGHT, ViewType.LEFT])
-            if target_v is not None:
-                seen_features.add(boss_key)
-                r = boss.diameter / 2.0
-                if target_v.view_type in (ViewType.FRONT, ViewType.REAR):
-                    p1 = target_v.to_sheet_3d(
-                        boss.center_3d[0] - r, boss.center_3d[1], boss.center_3d[2]
-                    )[0]
-                    p2 = target_v.to_sheet_3d(
-                        boss.center_3d[0] + r, boss.center_3d[1], boss.center_3d[2]
-                    )[0]
+    for boss in feats.bosses:
+        plan_v, elev_v = _pick_feature_views(views_map, boss.axis_dir)
+        qty_prefix = f"{boss.quantity}x " if boss.quantity > 1 else ""
+        if boss.shape_kind == "cylindrical" and boss.diameter is not None:
+            boss_key = (
+                "boss",
+                "cylindrical",
+                tuple(round(abs(c), 2) for c in boss.axis_dir),
+                round(boss.diameter, 2),
+                round(boss.height, 2),
+            )
+            if boss_key in seen_features:
+                continue
+            if elev_v is not None:
+                for cand_dir in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+                    dot = (
+                        cand_dir[0] * boss.axis_dir[0]
+                        + cand_dir[1] * boss.axis_dir[1]
+                        + cand_dir[2] * boss.axis_dir[2]
+                    )
+                    if abs(dot) > 0.2:
+                        continue
+                    dia_proj = _plan_span_on_view(elev_v, boss.center_3d, cand_dir, boss.diameter)
+                    if dia_proj is not None:
+                        seen_features.add(boss_key)
+                        orient, p1, p2 = dia_proj
+                        planned_linear.append(
+                            PlannedLinearDim(
+                                view=elev_v,
+                                orientation=orient,
+                                p1_sheet=p1,
+                                p2_sheet=p2,
+                                span_mm=abs(p2 - p1),
+                                prefix=f"{qty_prefix}Ø",
+                            )
+                        )
+                        h_proj = _plan_span_on_view(
+                            elev_v, boss.center_3d, boss.axis_dir, boss.height
+                        )
+                        if h_proj is not None and not _span_matches_envelope(
+                            boss.height, boss.axis_dir
+                        ):
+                            planned_linear.append(
+                                PlannedLinearDim(
+                                    view=elev_v,
+                                    orientation=h_proj[0],
+                                    p1_sheet=h_proj[1],
+                                    p2_sheet=h_proj[2],
+                                    span_mm=abs(h_proj[2] - h_proj[1]),
+                                )
+                            )
+                        break
+        else:
+            boss_cr = float(boss.corner_radius) if boss.corner_radius is not None else 0.0
+            poly_boss_key: tuple[Any, ...] = (
+                "boss",
+                boss.shape_kind,
+                round(boss.width or 0.0, 2),
+                round(boss.length or 0.0, 2),
+                round(boss.height, 2),
+                round(boss_cr, 2),
+            )
+            if poly_boss_key in seen_features:
+                continue
+            seen_features.add(poly_boss_key)
+            if (
+                plan_v is not None
+                and boss.shape_kind in ("rectangular", "obround")
+                and boss.width is not None
+                and boss.length is not None
+                and boss.length_dir is not None
+                and boss.width_dir is not None
+            ):
+                boss_w = float(boss.width)
+                boss_l = float(boss.length)
+                l_proj = _plan_span_on_view(plan_v, boss.center_3d, boss.length_dir, boss_l)
+                w_proj = _plan_span_on_view(plan_v, boss.center_3d, boss.width_dir, boss_w)
+                if l_proj is not None and w_proj is not None:
+                    if not _span_matches_envelope(boss_l, boss.length_dir):
+                        planned_linear.append(
+                            PlannedLinearDim(
+                                view=plan_v,
+                                orientation=l_proj[0],
+                                p1_sheet=l_proj[1],
+                                p2_sheet=l_proj[2],
+                                span_mm=abs(l_proj[2] - l_proj[1]),
+                            )
+                        )
+                    if not _span_matches_envelope(boss_w, boss.width_dir):
+                        planned_linear.append(
+                            PlannedLinearDim(
+                                view=plan_v,
+                                orientation=w_proj[0],
+                                p1_sheet=w_proj[1],
+                                p2_sheet=w_proj[2],
+                                span_mm=abs(w_proj[2] - w_proj[1]),
+                            )
+                        )
+                    if elev_v is not None and not _span_matches_envelope(
+                        boss.height, boss.axis_dir
+                    ):
+                        h_proj = _plan_span_on_view(
+                            elev_v, boss.center_3d, boss.axis_dir, boss.height
+                        )
+                        if h_proj is not None:
+                            planned_linear.append(
+                                PlannedLinearDim(
+                                    view=elev_v,
+                                    orientation=h_proj[0],
+                                    p1_sheet=h_proj[1],
+                                    p2_sheet=h_proj[2],
+                                    span_mm=abs(h_proj[2] - h_proj[1]),
+                                )
+                            )
+                    if boss_cr > 0.05 and boss.shape_kind == "rectangular":
+                        off_l = 0.5 * boss_l - 0.293 * boss_cr
+                        off_w = 0.5 * boss_w - 0.293 * boss_cr
+                        pt3 = _outer_corner_point(
+                            boss.center_3d, boss.length_dir, boss.width_dir, off_l, off_w
+                        )
+                        pending_callouts.append(
+                            (
+                                plan_v,
+                                plan_v.to_sheet_3d(*pt3),
+                                [f"{qty_prefix}BOSS R{format_dimension_value(boss_cr)}"],
+                            )
+                        )
                 else:
-                    p1 = target_v.to_sheet_3d(
-                        boss.center_3d[0], boss.center_3d[1] - r, boss.center_3d[2]
-                    )[0]
-                    p2 = target_v.to_sheet_3d(
-                        boss.center_3d[0], boss.center_3d[1] + r, boss.center_3d[2]
-                    )[0]
-                planned_linear.append(
-                    PlannedLinearDim(
-                        view=target_v,
-                        orientation="horizontal",
-                        p1_sheet=p1,
-                        p2_sheet=p2,
-                        span_mm=abs(p2 - p1),
-                        prefix="Ø",
+                    pending_callouts.append(
+                        (
+                            plan_v,
+                            plan_v.to_sheet_3d(*boss.center_3d),
+                            [
+                                f"{qty_prefix}{boss.shape_kind.upper()} BOSS",
+                                (
+                                    f"{format_dimension_value(boss_w)} × "
+                                    f"{format_dimension_value(boss_l)} × "
+                                    f"H{format_dimension_value(boss.height)}"
+                                ),
+                            ],
+                        )
+                    )
+            else:
+                target_v = plan_v or elev_v
+                if target_v is not None:
+                    pending_callouts.append(
+                        (
+                            target_v,
+                            target_v.to_sheet_3d(*boss.center_3d),
+                            [
+                                f"{qty_prefix}{boss.shape_kind.upper()} BOSS",
+                                f"H {format_dimension_value(boss.height)}",
+                            ],
+                        )
+                    )
+
+    # ------------------------------------------------------------------
+    # 3b. Blind & Polygonal Pockets
+    # ------------------------------------------------------------------
+    for p in feats.pockets:
+        p_depth = float(p.depth) if isinstance(p.depth, (int, float)) and not p.is_through else None
+        p_cr = float(p.corner_radius) if p.corner_radius is not None else 0.0
+        p_key = (
+            "pocket",
+            p.shape_kind,
+            round(p.width, 2),
+            round(p.length, 2),
+            None if p_depth is None else round(p_depth, 2),
+            round(p_cr, 2),
+            p.is_through,
+            tuple(round(abs(c), 2) for c in p.axis_dir),
+        )
+        if p_key in seen_features:
+            continue
+        seen_features.add(p_key)
+
+        plan_v, elev_v = _pick_feature_views(views_map, p.axis_dir)
+        qty_prefix = f"{p.quantity}x " if p.quantity > 1 else ""
+        depth_str = "THRU" if p_depth is None else f"↧{format_dimension_value(p_depth)}"
+        r_suffix = f"  R{format_dimension_value(p_cr)}" if p_cr > 0.05 else ""
+
+        if plan_v is not None and p.shape_kind == "rectangular":
+            l_proj = _plan_span_on_view(plan_v, p.center_3d, p.length_dir, p.length)
+            w_proj = _plan_span_on_view(plan_v, p.center_3d, p.width_dir, p.width)
+            if l_proj is not None and w_proj is not None:
+                if not _span_matches_envelope(p.length, p.length_dir):
+                    planned_linear.append(
+                        PlannedLinearDim(
+                            view=plan_v,
+                            orientation=l_proj[0],
+                            p1_sheet=l_proj[1],
+                            p2_sheet=l_proj[2],
+                            span_mm=abs(l_proj[2] - l_proj[1]),
+                        )
+                    )
+                if not _span_matches_envelope(p.width, p.width_dir):
+                    planned_linear.append(
+                        PlannedLinearDim(
+                            view=plan_v,
+                            orientation=w_proj[0],
+                            p1_sheet=w_proj[1],
+                            p2_sheet=w_proj[2],
+                            span_mm=abs(w_proj[2] - w_proj[1]),
+                        )
+                    )
+                depth_exposed = False
+                if elev_v is not None and elev_v.show_hidden and p_depth is not None:
+                    d_proj = _plan_span_on_view(elev_v, p.center_3d, p.axis_dir, p_depth)
+                    if d_proj is not None:
+                        planned_linear.append(
+                            PlannedLinearDim(
+                                view=elev_v,
+                                orientation=d_proj[0],
+                                p1_sheet=d_proj[1],
+                                p2_sheet=d_proj[2],
+                                span_mm=abs(d_proj[2] - d_proj[1]),
+                            )
+                        )
+                        depth_exposed = True
+                if not depth_exposed or p_cr > 0.05 or p.quantity > 1:
+                    if p_cr > 0.05:
+                        off_l = 0.5 * p.length - 0.293 * p_cr
+                        off_w = 0.5 * p.width - 0.293 * p_cr
+                        pt3 = _outer_corner_point(
+                            p.center_3d, p.length_dir, p.width_dir, off_l, off_w
+                        )
+                    else:
+                        pt3 = (
+                            p.center_3d[0] + 0.5 * p.width * p.width_dir[0],
+                            p.center_3d[1] + 0.5 * p.width * p.width_dir[1],
+                            p.center_3d[2] + 0.5 * p.width * p.width_dir[2],
+                        )
+                    if depth_exposed and p_cr > 0.05:
+                        note_line = f"{qty_prefix}4x R{format_dimension_value(p_cr)}"
+                    else:
+                        note_line = f"{qty_prefix}POCKET {depth_str}{r_suffix}"
+                    pending_callouts.append((plan_v, plan_v.to_sheet_3d(*pt3), [note_line]))
+            else:
+                pt3 = (
+                    p.center_3d[0] + 0.5 * p.width * p.width_dir[0],
+                    p.center_3d[1] + 0.5 * p.width * p.width_dir[1],
+                    p.center_3d[2] + 0.5 * p.width * p.width_dir[2],
+                )
+                pending_callouts.append(
+                    (
+                        plan_v,
+                        plan_v.to_sheet_3d(*pt3),
+                        [
+                            (
+                                f"{qty_prefix}POCKET {format_dimension_value(p.width)} × "
+                                f"{format_dimension_value(p.length)}"
+                            ),
+                            f"{depth_str}{r_suffix}",
+                        ],
+                    )
+                )
+        else:
+            target_v = plan_v or elev_v
+            if target_v is not None:
+                pending_callouts.append(
+                    (
+                        target_v,
+                        target_v.to_sheet_3d(*p.center_3d),
+                        [
+                            (
+                                f"{qty_prefix}{p.shape_kind.upper()} POCKET "
+                                f"{format_dimension_value(p.width)} × "
+                                f"{format_dimension_value(p.length)}"
+                            ),
+                            f"{depth_str}{r_suffix}",
+                        ],
                     )
                 )
 
     # ------------------------------------------------------------------
+    # 3c. Slots (Obround, Channel, Half-Open, Through Rectangular)
+    # ------------------------------------------------------------------
+    for s in feats.slots:
+        s_depth = float(s.depth) if isinstance(s.depth, (int, float)) and not s.is_through else None
+        s_key = (
+            "slot",
+            s.slot_kind,
+            round(s.width, 2),
+            round(s.length, 2),
+            None if s_depth is None else round(s_depth, 2),
+            s.is_through,
+        )
+        if s_key in seen_features:
+            continue
+        seen_features.add(s_key)
+
+        plan_v, elev_v = _pick_feature_views(views_map, s.axis_dir)
+        qty_prefix = f"{s.quantity}x " if s.quantity > 1 else ""
+        depth_str = "THRU" if s_depth is None else f"↧{format_dimension_value(s_depth)}"
+
+        if plan_v is not None:
+            half_l = 0.5 * s.length
+            p1_3 = (
+                s.center_3d[0] - half_l * s.length_dir[0],
+                s.center_3d[1] - half_l * s.length_dir[1],
+                s.center_3d[2] - half_l * s.length_dir[2],
+            )
+            p2_3 = (
+                s.center_3d[0] + half_l * s.length_dir[0],
+                s.center_3d[1] + half_l * s.length_dir[1],
+                s.center_3d[2] + half_l * s.length_dir[2],
+            )
+            sp1 = plan_v.to_sheet_3d(*p1_3)
+            sp2 = plan_v.to_sheet_3d(*p2_3)
+            cdx = sp2[0] - sp1[0]
+            cdy = sp2[1] - sp1[1]
+            cd_len = math.hypot(cdx, cdy)
+            if cd_len > 2.0:
+                ux, uy = cdx / cd_len, cdy / cd_len
+                cl = Centerline(
+                    start=(sp1[0] - 3.0 * ux, sp1[1] - 3.0 * uy),
+                    end=(sp2[0] + 3.0 * ux, sp2[1] + 3.0 * uy),
+                    overhang=3.0,
+                    view=plan_v,
+                )
+                created_annotations.append(cl)
+
+            wall_pt3 = (
+                s.center_3d[0] + 0.5 * s.width * s.width_dir[0],
+                s.center_3d[1] + 0.5 * s.width * s.width_dir[1],
+                s.center_3d[2] + 0.5 * s.width * s.width_dir[2],
+            )
+            if s.slot_kind == "obround":
+                pending_callouts.append(
+                    (
+                        plan_v,
+                        plan_v.to_sheet_3d(*wall_pt3),
+                        [
+                            (
+                                f"{qty_prefix}SLOT {format_dimension_value(s.width)} × "
+                                f"{format_dimension_value(s.length)}"
+                            ),
+                            depth_str,
+                        ],
+                    )
+                )
+            else:
+                w_proj = _plan_span_on_view(plan_v, s.center_3d, s.width_dir, s.width)
+                l_proj = _plan_span_on_view(plan_v, s.center_3d, s.length_dir, s.length)
+                if w_proj is not None:
+                    if not _span_matches_envelope(s.width, s.width_dir):
+                        planned_linear.append(
+                            PlannedLinearDim(
+                                view=plan_v,
+                                orientation=w_proj[0],
+                                p1_sheet=w_proj[1],
+                                p2_sheet=w_proj[2],
+                                span_mm=abs(w_proj[2] - w_proj[1]),
+                            )
+                        )
+                    if l_proj is not None and not _span_matches_envelope(s.length, s.length_dir):
+                        planned_linear.append(
+                            PlannedLinearDim(
+                                view=plan_v,
+                                orientation=l_proj[0],
+                                p1_sheet=l_proj[1],
+                                p2_sheet=l_proj[2],
+                                span_mm=abs(l_proj[2] - l_proj[1]),
+                            )
+                        )
+                    depth_exposed = False
+                    if (
+                        s_depth is not None
+                        and elev_v is not None
+                        and (elev_v.show_hidden or s.slot_kind in ("channel", "half_open"))
+                    ):
+                        d_proj = _plan_span_on_view(elev_v, s.center_3d, s.axis_dir, s_depth)
+                        if d_proj is not None:
+                            planned_linear.append(
+                                PlannedLinearDim(
+                                    view=elev_v,
+                                    orientation=d_proj[0],
+                                    p1_sheet=d_proj[1],
+                                    p2_sheet=d_proj[2],
+                                    span_mm=abs(d_proj[2] - d_proj[1]),
+                                )
+                            )
+                            depth_exposed = True
+                    if s_depth is not None and not depth_exposed:
+                        pending_callouts.append(
+                            (
+                                plan_v,
+                                plan_v.to_sheet_3d(*wall_pt3),
+                                [f"{qty_prefix}SLOT {depth_str}"],
+                            )
+                        )
+                else:
+                    pending_callouts.append(
+                        (
+                            plan_v,
+                            plan_v.to_sheet_3d(*wall_pt3),
+                            [
+                                (
+                                    f"{qty_prefix}SLOT {format_dimension_value(s.width)} × "
+                                    f"{format_dimension_value(s.length)}"
+                                ),
+                                depth_str,
+                            ],
+                        )
+                    )
+        elif elev_v is not None:
+            pending_callouts.append(
+                (
+                    elev_v,
+                    elev_v.to_sheet_3d(*s.center_3d),
+                    [
+                        (
+                            f"{qty_prefix}SLOT {format_dimension_value(s.width)} × "
+                            f"{format_dimension_value(s.length)}"
+                        ),
+                        depth_str,
+                    ],
+                )
+            )
+
+    # ------------------------------------------------------------------
+    # 3d. Keyways (Shaft, Hub/Bore, Woodruff)
+    # ------------------------------------------------------------------
+    for kw in feats.keyways:
+        kw_key = (
+            "keyway",
+            kw.keyway_kind,
+            round(kw.width, 2),
+            round(kw.length, 2),
+            round(kw.depth, 2),
+            kw.end_type,
+        )
+        if kw_key in seen_features:
+            continue
+        seen_features.add(kw_key)
+
+        qty_prefix = f"{kw.quantity}x " if kw.quantity > 1 else ""
+        if kw.keyway_kind == "hub":
+            axis_plan, axis_elev = _pick_feature_views(views_map, kw.axis_dir)
+            target_v = axis_plan or axis_elev
+            if target_v is not None:
+                pending_callouts.append(
+                    (
+                        target_v,
+                        target_v.to_sheet_3d(*kw.center_3d),
+                        [
+                            (
+                                f"{qty_prefix}KEYWAY {format_dimension_value(kw.width)} × "
+                                f"{format_dimension_value(kw.depth)}"
+                            ),
+                            f"L {format_dimension_value(kw.length)}",
+                        ],
+                    )
+                )
+        else:
+            rad_plan, _ = _pick_feature_views(views_map, kw.radial_dir)
+            _, axis_elev = _pick_feature_views(views_map, kw.axis_dir)
+            target_v = rad_plan or axis_elev
+            if target_v is not None:
+                kw_label = "WOODRUFF" if kw.keyway_kind == "woodruff" else "KEYWAY"
+                pending_callouts.append(
+                    (
+                        target_v,
+                        target_v.to_sheet_3d(*kw.center_3d),
+                        [
+                            (
+                                f"{qty_prefix}{kw_label} {format_dimension_value(kw.width)} × "
+                                f"{format_dimension_value(kw.length)}"
+                            ),
+                            f"DEPTH {format_dimension_value(kw.depth)}",
+                        ],
+                    )
+                )
+
+    # ------------------------------------------------------------------
+    # 3e. Ribs / Gussets / Webs
+    # ------------------------------------------------------------------
+    for rib in feats.ribs:
+        rib_key = (
+            "rib",
+            rib.rib_kind,
+            round(rib.thickness, 2),
+            round(rib.length, 2),
+            round(rib.height, 2),
+        )
+        if rib_key in seen_features:
+            continue
+        seen_features.add(rib_key)
+
+        qty_prefix = f"{rib.quantity}x " if rib.quantity > 1 else ""
+        tx, ty, tz = rib.thickness_dir
+        if abs(ty) > 0.9:
+            near_y = rib.center_3d[1] - 0.5 * rib.thickness
+            edge_v = _pick_view(
+                views_map, [ViewType.TOP, ViewType.RIGHT, ViewType.LEFT, ViewType.BOTTOM]
+            )
+            if edge_v is not None and near_y - min_y3 > 1.0:
+                if edge_v.view_type in (ViewType.TOP, ViewType.BOTTOM):
+                    p1 = edge_v.to_sheet_3d(min_x3, min_y3, min_z3)[1]
+                    p2 = edge_v.to_sheet_3d(min_x3, near_y, min_z3)[1]
+                    planned_linear.append(
+                        PlannedLinearDim(
+                            view=edge_v,
+                            orientation="vertical",
+                            p1_sheet=p1,
+                            p2_sheet=p2,
+                            span_mm=abs(p2 - p1),
+                        )
+                    )
+                else:
+                    p1 = edge_v.to_sheet_3d(min_x3, min_y3, min_z3)[0]
+                    p2 = edge_v.to_sheet_3d(min_x3, near_y, min_z3)[0]
+                    planned_linear.append(
+                        PlannedLinearDim(
+                            view=edge_v,
+                            orientation="horizontal",
+                            p1_sheet=p1,
+                            p2_sheet=p2,
+                            span_mm=abs(p2 - p1),
+                        )
+                    )
+        elif abs(tx) > 0.9:
+            near_x = rib.center_3d[0] - 0.5 * rib.thickness
+            edge_v = _pick_view(
+                views_map, [ViewType.FRONT, ViewType.TOP, ViewType.BOTTOM, ViewType.REAR]
+            )
+            if edge_v is not None and near_x - min_x3 > 1.0:
+                p1 = edge_v.to_sheet_3d(min_x3, min_y3, min_z3)[0]
+                p2 = edge_v.to_sheet_3d(near_x, min_y3, min_z3)[0]
+                planned_linear.append(
+                    PlannedLinearDim(
+                        view=edge_v,
+                        orientation="horizontal",
+                        p1_sheet=p1,
+                        p2_sheet=p2,
+                        span_mm=abs(p2 - p1),
+                    )
+                )
+        elif abs(tz) > 0.9:
+            near_z = rib.center_3d[2] - 0.5 * rib.thickness
+            edge_v = _pick_view(
+                views_map, [ViewType.FRONT, ViewType.RIGHT, ViewType.LEFT, ViewType.REAR]
+            )
+            if edge_v is not None and near_z - min_z3 > 1.0:
+                p1 = edge_v.to_sheet_3d(min_x3, min_y3, min_z3)[1]
+                p2 = edge_v.to_sheet_3d(min_x3, min_y3, near_z)[1]
+                planned_linear.append(
+                    PlannedLinearDim(
+                        view=edge_v,
+                        orientation="vertical",
+                        p1_sheet=p1,
+                        p2_sheet=p2,
+                        span_mm=abs(p2 - p1),
+                    )
+                )
+
+        face_v = (
+            _pick_feature_views(views_map, rib.thickness_dir)[0]
+            or _pick_feature_views(views_map, rib.height_dir)[0]
+        )
+        if face_v is not None:
+            pending_callouts.append(
+                (
+                    face_v,
+                    face_v.to_sheet_3d(*rib.center_3d),
+                    [f"{qty_prefix}RIB {format_dimension_value(rib.thickness)} THK"],
+                )
+            )
+
+    # ------------------------------------------------------------------
     # 4. Holes & Bolt Circles - canonical circular view + datum locations
     # ------------------------------------------------------------------
-    bcs = recognize_bolt_circles(shape)
-    holes = recognize_holes(shape, infer_threads=infer_threads)
+    bcs = feats.bolt_circles
+    holes = feats.holes
 
     # Track hole datum coordinates on canonical views (excluding bolt-circle holes)
     if not bcs:
@@ -961,7 +1697,9 @@ def auto_dimension_views(
                 remaining_indices.discard(idx)
                 v_choice, t_sheet, h_kwargs = pending_holes[idx]
                 peer_boxes = _peer_target_boxes(
-                    t_sheet, [pending_holes[j][1] for j in remaining_indices]
+                    t_sheet,
+                    [pending_holes[j][1] for j in remaining_indices]
+                    + [pt for _, pt, _ in pending_callouts],
                 )
                 placed_holes[idx] = _place_sdf_callout(
                     v_choice,
@@ -983,6 +1721,42 @@ def auto_dimension_views(
                 )
                 created_annotations.append(hc)
 
+    # Now place non-cylindrical feature callouts (pockets, slots, keyways, ribs)
+    if pending_callouts:
+        if active_sdf is not None:
+            callout_order = sorted(
+                range(len(pending_callouts)),
+                key=lambda idx: (_local_ring_clearance(active_sdf, pending_callouts[idx][1]), idx),
+            )
+            placed_notes: dict[int, LeaderNote] = {}
+            remaining_notes = set(callout_order)
+            for idx in callout_order:
+                remaining_notes.discard(idx)
+                v_choice, t_sheet, note_lines = pending_callouts[idx]
+                peer_boxes = _peer_target_boxes(
+                    t_sheet, [pending_callouts[j][1] for j in remaining_notes]
+                )
+                placed_notes[idx] = _place_feature_callout(
+                    v_choice,
+                    t_sheet,
+                    note_lines,
+                    occupancy,
+                    active_sdf,
+                    reserved_target_boxes=peer_boxes,
+                )
+            for idx in range(len(pending_callouts)):
+                created_annotations.append(placed_notes[idx])
+        else:
+            for v_choice, t_sheet, note_lines in pending_callouts:
+                note = _place_feature_callout(
+                    v_choice,
+                    t_sheet,
+                    note_lines,
+                    occupancy,
+                    None,
+                )
+                created_annotations.append(note)
+
     return created_annotations
 
 
@@ -990,6 +1764,7 @@ def auto_dimension_view(
     view: SheetView,
     shape: bd.Solid | bd.Compound | Any | None = None,
     tolerance: str | None = None,
+    infer_threads: bool = False,
     *,
     use_sdf: bool = False,
     gpu: bool | None = None,
@@ -1004,6 +1779,7 @@ def auto_dimension_view(
         shape=target_shape,
         views_map={view.view_type: view},
         tolerance=tolerance,
+        infer_threads=infer_threads,
         use_sdf=use_sdf,
         gpu=gpu,
         sdf=sdf,

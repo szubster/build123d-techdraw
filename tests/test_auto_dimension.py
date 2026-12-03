@@ -10,10 +10,13 @@ from build123d_techdraw import (
     FrontView,
     SheetSize,
     StandardMultiview,
+    ViewType,
     add_standard_multiview,
 )
-from build123d_techdraw.annotations.callouts import HoleCallout
+from build123d_techdraw.annotations.callouts import HoleCallout, LeaderNote
+from build123d_techdraw.annotations.centerlines import Centerline
 from build123d_techdraw.annotations.dimensions import DimensionType, LinearDimension
+from build123d_techdraw.layout.auto_dimension import auto_dimension_sheet
 from build123d_techdraw.layout.linter import run_sheet_lint
 from build123d_techdraw.recognizers.features import (
     recognize_bosses,
@@ -163,3 +166,130 @@ def test_builder_mode_and_single_view_parity() -> None:
 
     assert len(dims) >= 2
     assert not [i for i in s2.lint() if i.code == "OVERLAP_ANNOTATION"]
+
+
+def _make_multi_feature_housing() -> bd.Compound | bd.Solid:
+    """Create a multi-feature housing (pocket, obround slot, channel, boss+keyway, rib, holes)."""
+    with bd.BuildPart() as bp:
+        bd.Box(140.0, 90.0, 18.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.Locations((14.0, -4.0, 18.0)):
+            bd.Box(34.0, 34.0, 14.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.BuildSketch(bd.Plane.XZ.offset(4.0)):
+            with bd.BuildLine():
+                bd.Polyline((-3.0, 18.0), (-3.0, 30.0), (-19.0, 18.0), close=True)
+            bd.make_face()
+        bd.extrude(amount=3.0, both=True)
+        with bd.BuildSketch(bd.Plane.XY.offset(18.0)), bd.Locations((-42.0, -14.0)):
+            bd.RectangleRounded(34.0, 24.0, 4.0)
+        bd.extrude(amount=-8.0, mode=bd.Mode.SUBTRACT)
+        with bd.BuildSketch(bd.Plane.XY.offset(18.0)), bd.Locations((-42.0, 22.0)):
+            bd.SlotOverall(28.0, 10.0)
+        bd.extrude(amount=-18.0, mode=bd.Mode.SUBTRACT)
+        with bd.Locations((54.0, 0.0, 18.0)):
+            bd.Box(
+                12.0,
+                92.0,
+                6.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
+                mode=bd.Mode.SUBTRACT,
+            )
+        with bd.Locations((14.0, -4.0, 0.0)):
+            bd.Cylinder(
+                8.0,
+                32.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                mode=bd.Mode.SUBTRACT,
+            )
+        with bd.Locations((14.0, -4.0 + 8.0 + 2.3 / 2.0 - 0.5, 0.0)):
+            bd.Box(
+                5.0,
+                2.3 + 1.0,
+                32.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                mode=bd.Mode.SUBTRACT,
+            )
+        with bd.Locations((14.0, 30.0, 0.0), (-10.0, 30.0, 0.0)):
+            bd.Cylinder(
+                3.5,
+                18.0,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                mode=bd.Mode.SUBTRACT,
+            )
+    assert bp.part is not None
+    return bp.part
+
+
+def test_auto_dimension_non_cylindrical_builder_algebraic_and_sdf_parity() -> None:
+    """Verify non-cylindrical feature auto-dimensioning parity across Builder, Algebraic, and SDF."""
+    part = _make_multi_feature_housing()
+
+    # 1. Builder Mode
+    with BuildDrawing(sheet_size=SheetSize.A3_LANDSCAPE) as s_builder:
+        mv_b = StandardMultiview(
+            part,
+            scale=0.8,
+            spacing=30.0,
+            show_hidden=True,
+            auto_dimensions=True,
+            infer_threads=False,
+        )
+    assert mv_b.top is not None
+    b_notes = [a for a in s_builder.annotations if isinstance(a, LeaderNote)]
+    b_dims = [a for a in s_builder.annotations if isinstance(a, LinearDimension)]
+    b_centerlines = [a for a in s_builder.annotations if isinstance(a, Centerline)]
+    b_holes = [a for a in s_builder.annotations if isinstance(a, HoleCallout)]
+    assert any(d.text == "140" for d in b_dims)
+    assert not any(d.text == "112" for d in b_dims)
+    assert len(b_centerlines) >= 1
+    assert any("KEYWAY" in n.text for n in b_notes)
+    assert any("SLOT" in n.text for n in b_notes)
+    assert any("RIB" in n.text for n in b_notes)
+    assert len(b_holes) >= 2
+
+    # 2. Algebraic Mode + SDF
+    s_alg = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    mv_a = add_standard_multiview(
+        s_alg,
+        part,
+        scale=0.8,
+        spacing=30.0,
+        show_hidden=True,
+        auto_dimensions=False,
+        auto_centerlines=True,
+    )
+    created = mv_a.auto_dimension(infer_threads=False, use_sdf=True, gpu=False)
+    assert len(created) > 0
+    a_notes = [a for a in s_alg.annotations if isinstance(a, LeaderNote)]
+    assert any("KEYWAY" in n.text for n in a_notes)
+    assert any("SLOT" in n.text for n in a_notes)
+    assert any("RIB" in n.text for n in a_notes)
+    issues = run_sheet_lint(s_alg)
+    assert not [
+        i
+        for i in issues
+        if i.code in ("OVERLAP_ANNOTATION", "COLLISION_TITLE_BLOCK", "COLLISION_MARGIN")
+    ]
+
+    # 3. Single-view SheetView.auto_dimension(..., use_sdf=True)
+    with bd.BuildPart() as sv_bp:
+        bd.Box(110.0, 70.0, 16.0, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.BuildSketch(bd.Plane.XY.offset(16.0)), bd.Locations((-24.0, -8.0)):
+            bd.RectangleRounded(32.0, 22.0, 3.0)
+        bd.extrude(amount=-6.0, mode=bd.Mode.SUBTRACT)
+        with bd.BuildSketch(bd.Plane.XY.offset(16.0)), bd.Locations((24.0, 14.0)):
+            bd.SlotOverall(26.0, 8.0)
+        bd.extrude(amount=-16.0, mode=bd.Mode.SUBTRACT)
+    assert sv_bp.part is not None
+    s_single = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    top_v = s_single.add_view(sv_bp.part, view_type=ViewType.TOP, center=(200.0, 145.0), scale=1.0)
+    anns_single = top_v.auto_dimension(infer_threads=False, use_sdf=True, gpu=False)
+    assert len(anns_single) >= 5
+    assert any(isinstance(a, Centerline) for a in anns_single)
+    assert not [i for i in run_sheet_lint(s_single) if i.code == "OVERLAP_ANNOTATION"]
+
+    # 4. auto_dimension_sheet parity on Builder sheet
+    with BuildDrawing(sheet_size=SheetSize.A3_LANDSCAPE) as s_sheet:
+        StandardMultiview(part, scale=0.8, spacing=30.0, show_hidden=True, auto_dimensions=False)
+    anns_sheet = auto_dimension_sheet(s_sheet, part, use_sdf=True, gpu=False)
+    assert len(anns_sheet) >= 10
+    assert run_sheet_lint(s_sheet) == []

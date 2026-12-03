@@ -53,6 +53,7 @@ from build123d_techdraw.gpu.shading import PartColors, ViewStyle, shade_view_svg
 if TYPE_CHECKING:
     from build123d_techdraw.annotations.sheet_metal import BendLineAnnotation, PunchMarker
     from build123d_techdraw.core.sheet import DrawingSheet
+    from build123d_techdraw.gpu.sdf import SheetDistanceField
     from build123d_techdraw.recognizers.sheet_metal import FlatPattern
     from build123d_techdraw.renderers.theme import Theme
 
@@ -1217,11 +1218,26 @@ class SheetView:
         self.add(dim)
         return dim
 
-    def auto_dimension(self, tolerance: str | None = None) -> list[Any]:
+    def auto_dimension(
+        self,
+        tolerance: str | None = None,
+        infer_threads: bool = False,
+        *,
+        use_sdf: bool = False,
+        gpu: bool | None = None,
+        sdf: SheetDistanceField | None = None,
+    ) -> list[Any]:
         """Automatically dimension this view using collision-avoiding placement."""
         from build123d_techdraw.layout.auto_dimension import auto_dimension_view
 
-        return auto_dimension_view(self, tolerance=tolerance)
+        return auto_dimension_view(
+            self,
+            tolerance=tolerance,
+            infer_threads=infer_threads,
+            use_sdf=use_sdf,
+            gpu=gpu,
+            sdf=sdf,
+        )
 
     def dim_radial(
         self,
