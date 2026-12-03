@@ -1092,7 +1092,7 @@ class SheetDistanceField:
             score -= obs_mm * 3.0 + geom_mm * 2.5 + label_mm * 12.0
             crossings = self._count_leader_crossings(target_xy, leader_end)
             if crossings > 0:
-                score -= crossings * 120.0
+                score -= crossings * 650.0
 
         # Angular preference (user-specified or gentle ISO oblique-leader preference)
         if preferred_angles_deg:

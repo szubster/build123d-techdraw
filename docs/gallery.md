@@ -314,4 +314,23 @@ uv run python examples/generate_all.py
   </div>
 </div>
 
+<div class="td-gallery-card">
+  <div class="td-gallery-media">
+    <img src="../assets/examples/machined_housing_features.svg#only-dark" alt="Machined Housing Features">
+    <img src="../assets/examples/machined_housing_features_white.svg#only-light" alt="Machined Housing Features">
+  </div>
+  <div class="td-gallery-body">
+    <h3>Machined Housing Features</h3>
+    <p>Unified B-Rep Attributed Adjacency Graph (AAG) feature recognition (<code>recognize_features()</code>) detecting blind filleted pockets, obround &amp; open channel slots, hub keyways, external prismatic bosses, stiffening gusset ribs, and mounting bores with SDF canonical auto-dimensioning.</p>
+    <div class="td-gallery-meta">
+      <span class="td-badge">B-Rep AAG</span>
+      <span class="td-badge">Auto-Dimension</span>
+      <span class="td-badge">SDF Layout</span>
+    </div>
+    <div class="td-gallery-links">
+      <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/machined_housing_features.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+    </div>
+  </div>
+</div>
+
 </div>

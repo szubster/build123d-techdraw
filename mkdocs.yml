@@ -99,5 +99,6 @@ nav:
       - Core: api-reference/core.md
       - Annotations: api-reference/annotations.md
       - Layout: api-reference/layout.md
+      - Recognizers: api-reference/recognizers.md
       - Renderers: api-reference/renderers.md
       - GPU Acceleration: api-reference/gpu.md

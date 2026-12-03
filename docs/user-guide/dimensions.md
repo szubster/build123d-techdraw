@@ -205,3 +205,28 @@ flat_view.auto_dimension_flat_pattern()
 BendTable(fp, position=(303.0, 210.0), sheet=sheet)
 PunchTable(fp, position=(318.0, 160.0), grouped=True, sheet=sheet)
 ```
+
+---
+
+## 🔍 3D B-Rep Feature Recognition & Canonical Auto-Dimensioning
+
+`recognize_features(shape)` builds a B-Rep Attributed Adjacency Graph (AAG) over your `build123d` solid and classifies manufacturing features with strict mutual exclusion so cylindrical pocket fillets and obround slot end-caps never leak into `recognize_holes()`:
+
+- **Holes & Bolt Circles** (`recognize_holes`, `recognize_bolt_circles`) — simple, counterbored, countersunk, and threaded holes (`> 200°` cylindrical sweep) plus concentric bolt circles (PCD).
+- **Blind & Polygonal Pockets** (`recognize_pockets`) — sharp and filleted rectangular cavities or arbitrary closed polygonal pockets (`include_through=True` also yields square/short through cutouts with `L/W < 1.5`).
+- **Slots** (`recognize_slots`) — blind or through `obround` slots, two-wall open `channel` slots, `half_open` end slots, and elongated through cutouts (`rectangular_through`, `L/W >= 1.5`).
+- **Keyways** (`recognize_keyways`) — DIN 6885 external `shaft` keyways, internal bore `hub` keyways, and DIN 6888 `woodruff` keyseats.
+- **External Bosses** (`recognize_bosses`) — `cylindrical`, `rectangular` (sharp or filleted), `obround`, and `polygonal` bosses, including bosses braced by gusset ribs.
+- **Stiffening Ribs** (`recognize_ribs`) — triangular `gusset` ribs, `rectangular` flange ribs, and interior pocket `web` ribs, with automatic `quantity` grouping for radial/periodic patterns.
+- **Planar Steps** (`recognize_steps`) — interior shoulders (`exclude_features=True` by default omits faces already claimed by pockets, slots, keyways, bosses, and ribs).
+
+When you enable `auto_dimensions=True` on `StandardMultiview` / `add_standard_multiview` or call `layout.auto_dimension()` / `auto_dimension_sheet(..., use_sdf=True)`, each recognized feature is assigned once to its canonical ISO orthographic view (width/length/height stacked per ISO 129-1, slot centerlines on plan views, and non-overlapping `LeaderNote` / `HoleCallout` annotations).
+
+```python
+from build123d_techdraw import recognize_features
+from build123d_techdraw.layout.auto_dimension import auto_dimension_sheet
+
+feats = recognize_features(part)
+print(len(feats.pockets), len(feats.slots), len(feats.keyways), len(feats.ribs))
+auto_dimension_sheet(sheet, part, use_sdf=True)
+```

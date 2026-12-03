@@ -53,6 +53,7 @@ from build123d_techdraw.gpu.shading import PartColors, ViewStyle, shade_view_svg
 if TYPE_CHECKING:
     from build123d_techdraw.annotations.sheet_metal import BendLineAnnotation, PunchMarker
     from build123d_techdraw.core.sheet import DrawingSheet
+    from build123d_techdraw.gpu.sdf import SheetDistanceField
     from build123d_techdraw.recognizers.sheet_metal import FlatPattern
     from build123d_techdraw.renderers.theme import Theme
 
@@ -1217,11 +1218,26 @@ class SheetView:
         self.add(dim)
         return dim
 
-    def auto_dimension(self, tolerance: str | None = None) -> list[Any]:
+    def auto_dimension(
+        self,
+        tolerance: str | None = None,
+        infer_threads: bool = False,
+        *,
+        use_sdf: bool = False,
+        gpu: bool | None = None,
+        sdf: SheetDistanceField | None = None,
+    ) -> list[Any]:
         """Automatically dimension this view using collision-avoiding placement."""
         from build123d_techdraw.layout.auto_dimension import auto_dimension_view
 
-        return auto_dimension_view(self, tolerance=tolerance)
+        return auto_dimension_view(
+            self,
+            tolerance=tolerance,
+            infer_threads=infer_threads,
+            use_sdf=use_sdf,
+            gpu=gpu,
+            sdf=sdf,
+        )
 
     def dim_radial(
         self,
@@ -2086,12 +2102,16 @@ def _compute_view_projection(
     hidden_edges = dwg.hidden_lines.edges() if show_hidden else []
 
     # Cache projected visible circles for auto_centerlines (avoids a second Drawing() pass)
+    # Exclude corner fillets (< 175 deg arc) while retaining full holes and 180 deg slot ends.
     visible_circles: list[tuple[float, float, float]] = []
+    min_arc_rad = math.radians(175.0)
     for v_edge in v_edges:
         if v_edge.geom_type == bd.GeomType.CIRCLE:
             with contextlib.suppress(Exception):
-                c = v_edge.arc_center
-                visible_circles.append((float(c.X), float(c.Y), float(v_edge.radius)))
+                r = float(v_edge.radius)
+                if r > 1e-4 and float(v_edge.length) / r >= min_arc_rad:
+                    c = v_edge.arc_center
+                    visible_circles.append((float(c.X), float(c.Y), r))
 
     # Filter out hidden lines that coincide with visible edges and render hidden layer first
     if show_hidden and len(hidden_edges) > 0:

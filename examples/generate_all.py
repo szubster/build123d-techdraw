@@ -12,6 +12,7 @@ from builder_mode_bracket import generate_builder_mode_drawing
 from custom_title_block_template import generate_custom_title_block_template
 from gpu_hlr_assembly import generate_gpu_hlr_assembly
 from interactive_3d_blueprint import generate_interactive_3d_blueprint
+from machined_housing_features import generate_machined_housing_features
 from precision_flange import generate_precision_flange
 from quickstart_enclosure import generate_quickstart
 from sdf_smart_layout import generate_sdf_smart_layout
@@ -38,6 +39,7 @@ DETERMINISTIC_SVG_PREFIXES: tuple[str, ...] = (
     "sdf_smart_layout",
     "sheet_metal_bracket",
     "custom_title_block_template",
+    "machined_housing_features",
 )
 
 # Examples whose outputs depend on GPU/Vulkan shader rasterization and are verified perceptually
@@ -69,6 +71,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
         ("SDF Smart Layout", generate_sdf_smart_layout),
         ("Sheet Metal Bracket", generate_sheet_metal_bracket),
         ("Custom Title Block Template", generate_custom_title_block_template),
+        ("Machined Housing Features", generate_machined_housing_features),
     ]
 
     gpu_generators: list[tuple[str, Callable[[Path], None]]] = [

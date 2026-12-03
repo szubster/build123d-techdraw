@@ -836,7 +836,12 @@ def _fit_visible_circles(
         cy = (s1 * (p3[0] - p2[0]) + s2 * (p1[0] - p3[0]) + s3 * (p2[0] - p1[0])) / det
         radii = np.hypot(pts[:, 0] - cx, pts[:, 1] - cy)
         radius = float(np.mean(radii))
-        if radius > 1e-9 and float(np.ptp(radii)) <= max(1e-3, 0.01 * radius):
+        arc_len = float(np.sum(np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1]))))
+        if (
+            radius > 1e-9
+            and arc_len / radius >= math.radians(175.0)
+            and float(np.ptp(radii)) <= max(1e-3, 0.01 * radius)
+        ):
             circles.append((float(cx), float(cy), radius))
     return tuple(circles)
 

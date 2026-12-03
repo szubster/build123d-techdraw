@@ -188,7 +188,7 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
     front = sheet.add_view(
         assembly,
         view_type=ViewType.FRONT,
-        center=(90.0, 80.0),
+        center=(90.0, 68.0),
         scale=scale,
         show_hidden=True,
         view_label="FRONT VIEW",
@@ -196,7 +196,7 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
     sheet.add_view(
         assembly,
         view_type=ViewType.TOP,
-        center=(90.0, 200.0),
+        center=(90.0, 186.0),
         scale=scale,
         show_hidden=True,
         view_label="TOP VIEW",
@@ -204,7 +204,7 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
     section = sheet.add_section_view(
         assembly,
         cutting_plane=bd.Plane.YZ,
-        center=(212.0, 80.0),
+        center=(212.0, 68.0),
         scale=scale,
         view_label="SECTION A-A",
         show_background=True,
@@ -213,7 +213,7 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
     iso = sheet.add_view(
         assembly,
         view_type=ViewType.ISOMETRIC,
-        center=(332.0, 108.0),
+        center=(332.0, 92.0),
         scale=0.5,
         show_hidden=False,
         view_label="ISOMETRIC ASSEMBLY",
@@ -246,12 +246,12 @@ def build_interactive_3d_blueprint_sheet() -> DrawingSheet:
     )
     section.bottom_annotation_y = section.max_y + 13.0
 
-    # Automated assembly BOM table + radiating balloons on the isometric view
+    # Automated assembly BOM table + non-overlapping balloons on the isometric view
     add_assembly_bom_and_balloons(
         sheet=sheet,
         assembly=assembly,
         target_view=iso,
-        balloon_distance=30.0,
+        balloon_distance=26.0,
         balloon_radius=4.2,
     )
 

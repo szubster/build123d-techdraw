@@ -335,9 +335,9 @@
                 <text x="249.33" y="110.93" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
                 <line x1="239.33" y1="108.13" x2="259.33" y2="108.13" class="border-sub" stroke-width="0.3"/>
                 
-                <text x="249.33" y="198.75" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">TOP</text>
-                <text x="249.33" y="202.55" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
-                <line x1="239.33" y1="199.75" x2="259.33" y2="199.75" class="border-sub" stroke-width="0.3"/>
+                <text x="249.33" y="212.75" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">TOP</text>
+                <text x="249.33" y="216.55" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>
+                <line x1="239.33" y1="213.75" x2="259.33" y2="213.75" class="border-sub" stroke-width="0.3"/>
                 
                 <text x="137.18" y="107.13" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">RIGHT</text>
                 <text x="137.18" y="110.93" class="view-scale" text-anchor="middle" font-size="2.8">SCALE 1:1</text>

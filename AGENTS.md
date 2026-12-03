@@ -97,3 +97,7 @@ Versioning follows Semantic Versioning. The project is **pre-1.0**: breaking API
 changes are allowed and preferred over compatibility shims, deprecation wrappers or aliases kept
 only for old callers. Mark them with `!` / `BREAKING CHANGE:`; while on `0.x` they bump the minor
 version, not the major.
+
+## Roadmap
+
+Roadmap tracking lives in **Roadmap Kanban** (`roadmap-kanban` MCP, `project_name: "build123d-techdraw"`, task IDs `TD-xx`) as the sole source of truth, backed by Hindsight (`proj-build123d-techdraw`) and Honcho memory (no Notion sync). Query `list_tasks` / `suggest_ready_tasks` to pick up work and mark tasks `done` in Kanban upon completion.

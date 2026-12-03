@@ -13,10 +13,16 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 import build123d as bd
+import numpy as np
 from build123d.exporters import Drawing
 from build123d.topology import Shape
 from OCP.BinTools import BinTools, BinTools_FormatVersion
+from OCP.BRep import BRep_Tool
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.TopAbs import TopAbs_REVERSED
+from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Shape
+from scipy.ndimage import distance_transform_edt  # type: ignore[import-untyped]  # scipy ships no type stubs in env
 
 from build123d_techdraw.annotations.callouts import BOMBalloon
 from build123d_techdraw.core.directive import SheetDirective
@@ -36,6 +42,9 @@ from build123d_techdraw.core.view import (
     _ProjectedViewPayload,
 )
 from build123d_techdraw.gpu.shading import PartColors, ViewStyle
+
+if TYPE_CHECKING:
+    from build123d_techdraw.gpu.sdf import SheetDistanceField
 
 FIRST_ANGLE = "first_angle"
 """ISO 128-3 / ISO 5456-2 default projection method (ISO "method E")."""
@@ -228,6 +237,11 @@ class MultiviewLayout(SheetDirective):
         self,
         shape: Any | None = None,
         tolerance: str | None = None,
+        infer_threads: bool = False,
+        *,
+        use_sdf: bool = False,
+        gpu: bool | None = None,
+        sdf: SheetDistanceField | None = None,
     ) -> list[Any]:
         """Run smart collision-avoiding auto-dimensioning across all views in this layout."""
         from build123d_techdraw.layout.auto_dimension import auto_dimension_views
@@ -245,6 +259,10 @@ class MultiviewLayout(SheetDirective):
             shape=target_shape,
             views_map=self.views,
             tolerance=tolerance,
+            infer_threads=infer_threads,
+            use_sdf=use_sdf,
+            gpu=gpu,
+            sdf=sdf,
         )
 
 
@@ -561,12 +579,15 @@ def add_standard_multiview(
             if circles is None:
                 look_from, look_up = VIEW_VECTORS.get(v_type, ((0.0, -1.0, 0.0), (0.0, 0.0, 1.0)))
                 circles = []
+                min_arc_rad = math.radians(175.0)
                 try:
                     dwg_v = Drawing(shape, look_from=look_from, look_up=look_up)
                     for edge in dwg_v.visible_lines.edges():
                         if edge.geom_type == bd.GeomType.CIRCLE:
-                            c = edge.arc_center
-                            circles.append((float(c.X), float(c.Y), float(edge.radius)))
+                            r = float(edge.radius)
+                            if r > 1e-4 and float(edge.length) / r >= min_arc_rad:
+                                c = edge.arc_center
+                                circles.append((float(c.X), float(c.Y), r))
                 except Exception:
                     circles = []
             for cx, cy, radius in circles:
@@ -575,29 +596,43 @@ def add_standard_multiview(
                 cm_size = (paper_r + 2.0) * 2.0
                 v_obj.centermark(cx, cy, size=cm_size)
 
-        # 2. Add vertical centerlines to cylindrical features in Front and Right views
+        # 2. Add vertical centerlines to full cylindrical features (> 200 deg sweep)
+        # Merge coaxial spans so counterbores/bosses get a single centerline and corner
+        # fillets/slot ends are omitted.
         try:
+            from build123d_techdraw.recognizers.features import _uv_sweep_deg
+
+            z_spans: dict[tuple[float, float], list[float]] = {}
             cyl_faces = [f for f in shape.faces() if f.geom_type == bd.GeomType.CYLINDER]
             for f in cyl_faces:
+                if _uv_sweep_deg(f) < 200.0:
+                    continue
                 axis = f.axis_of_rotation
-                if axis is None:
+                if axis is None or abs(axis.direction.Z) <= 0.8:
                     continue
                 f_bb = f.bounding_box()
-                if abs(axis.direction.Z) > 0.8:
-                    if layout_obj.front is not None:
-                        layout_obj.front.centerline_vertical(
-                            model_x=float(axis.position.X),
-                            model_y1=float(f_bb.min.Z),
-                            model_y2=float(f_bb.max.Z),
-                            overhang=4.0,
-                        )
-                    if layout_obj.right is not None:
-                        layout_obj.right.centerline_vertical(
-                            model_x=float(axis.position.Y),
-                            model_y1=float(f_bb.min.Z),
-                            model_y2=float(f_bb.max.Z),
-                            overhang=4.0,
-                        )
+                key = (round(float(axis.position.X), 2), round(float(axis.position.Y), 2))
+                z0, z1 = float(f_bb.min.Z), float(f_bb.max.Z)
+                if key in z_spans:
+                    z_spans[key][0] = min(z_spans[key][0], z0)
+                    z_spans[key][1] = max(z_spans[key][1], z1)
+                else:
+                    z_spans[key] = [z0, z1]
+            for (ax_x, ax_y), (z_lo, z_hi) in z_spans.items():
+                if layout_obj.front is not None:
+                    layout_obj.front.centerline_vertical(
+                        model_x=ax_x,
+                        model_y1=z_lo,
+                        model_y2=z_hi,
+                        overhang=4.0,
+                    )
+                if layout_obj.right is not None:
+                    layout_obj.right.centerline_vertical(
+                        model_x=ax_y,
+                        model_y1=z_lo,
+                        model_y2=z_hi,
+                        overhang=4.0,
+                    )
         except Exception:
             pass
 
@@ -666,6 +701,186 @@ def generate_assembly_bom(assembly: Shape[Any] | list[Shape[Any]]) -> list[BOMIt
     return bom_items
 
 
+def _fallback_component_target(rep_part: Shape[Any], target_view: SheetView) -> tuple[float, float]:
+    """Project a single representative component's center of mass / bounding box center."""
+    if isinstance(rep_part, (bd.Solid, bd.Compound)):
+        pt = rep_part.center()
+    else:
+        pt = rep_part.bounding_box().center()
+    return target_view.to_sheet_3d(float(pt.X), float(pt.Y), float(pt.Z))
+
+
+def _pick_visible_component_targets(
+    assembly: bd.Compound,
+    target_view: SheetView,
+    bom_items: list[BOMItem],
+) -> list[tuple[int, tuple[float, float]]]:
+    """Select well-separated visible surface anchor points in ``target_view`` for each BOM item.
+
+    Rasterizes each grouped component into a lightweight orthographic per-pixel Z-buffer and
+    computes the pole of inaccessibility (exact Euclidean distance transform) of each item's
+    unoccluded projected mask so leaders land solidly inside visible material instead of hollow
+    bores or occluded internal centroids.
+    """
+    components = extract_assembly_components(assembly)
+    grouped = _group_components_by_label(components)
+
+    if (
+        target_view.projection_origin is None
+        or target_view.proj_x is None
+        or target_view.proj_y is None
+        or target_view.breaks
+        or abs(target_view.rotation_angle_deg) > 1e-6
+    ):
+        fallback_targets: list[tuple[int, tuple[float, float]]] = []
+        for item in bom_items:
+            part_list = grouped.get(item.description, [])
+            if part_list:
+                fallback_targets.append(
+                    (item.item_no, _fallback_component_target(part_list[0], target_view))
+                )
+        return fallback_targets
+
+    px = np.array(
+        [target_view.proj_x.X, target_view.proj_x.Y, target_view.proj_x.Z], dtype=np.float64
+    )
+    py = np.array(
+        [target_view.proj_y.X, target_view.proj_y.Y, target_view.proj_y.Z], dtype=np.float64
+    )
+    pz = np.cross(px, py)
+    po = np.array(
+        [
+            target_view.projection_origin.X,
+            target_view.projection_origin.Y,
+            target_view.projection_origin.Z,
+        ],
+        dtype=np.float64,
+    )
+
+    x0 = target_view.min_x - 1.5
+    y0 = target_view.min_y - 1.5
+    x1 = target_view.max_x + 1.5
+    y1 = target_view.max_y + 1.5
+    span = max(x1 - x0, y1 - y0, 1e-6)
+    scale_px = 180.0 / span
+    width_px = max(32, int(math.ceil((x1 - x0) * scale_px)) + 1)
+    height_px = max(32, int(math.ceil((y1 - y0) * scale_px)) + 1)
+
+    zbuf = np.full((height_px, width_px), -1e30, dtype=np.float64)
+    idbuf = np.zeros((height_px, width_px), dtype=np.int32)
+
+    for item in bom_items:
+        for shape in grouped.get(item.description, []):
+            if shape.wrapped is None:
+                continue
+            bb = shape.bounding_box()
+            lin_defl = max(0.35, float(bb.diagonal) / 220.0)
+            BRepMesh_IncrementalMesh(shape.wrapped, lin_defl, False, 0.5, True)
+            is_solid = isinstance(shape, (bd.Solid, bd.Compound)) and bool(shape.solids())
+            for bface in shape.faces():
+                if bface.wrapped is None:
+                    continue
+                face = bface.wrapped
+                loc = TopLoc_Location()
+                tri = BRep_Tool.Triangulation_s(face, loc)
+                if tri is None:
+                    continue
+                nb_n = tri.NbNodes()
+                nb_t = tri.NbTriangles()
+                if nb_n == 0 or nb_t == 0:
+                    continue
+                trsf = loc.Transformation()
+                flip = (face.Orientation() == TopAbs_REVERSED) ^ trsf.IsNegative()
+                pts = np.empty((nb_n, 3), dtype=np.float64)
+                for i in range(1, nb_n + 1):
+                    p = tri.Node(i).Transformed(trsf)
+                    pts[i - 1, 0] = p.X()
+                    pts[i - 1, 1] = p.Y()
+                    pts[i - 1, 2] = p.Z()
+                rel = pts - po[None, :]
+                u = rel @ px
+                v = rel @ py
+                z = rel @ pz
+                gx = (
+                    target_view.center_x + (u - target_view.orig_cx) * target_view.scale - x0
+                ) * scale_px
+                gy = (
+                    target_view.center_y + (-v - target_view.orig_cy) * target_view.scale - y0
+                ) * scale_px
+
+                for ti in range(1, nb_t + 1):
+                    i1, i2, i3 = tri.Triangle(ti).Get()
+                    if flip:
+                        i2, i3 = i3, i2
+                    i1 -= 1
+                    i2 -= 1
+                    i3 -= 1
+                    x_0, y_0, z_0 = float(gx[i1]), float(gy[i1]), float(z[i1])
+                    x_1, y_1, z_1 = float(gx[i2]), float(gy[i2]), float(z[i2])
+                    x_2, y_2, z_2 = float(gx[i3]), float(gy[i3]), float(z[i3])
+                    area = (x_1 - x_0) * (y_2 - y_0) - (x_2 - x_0) * (y_1 - y_0)
+                    # Screen Y points down so outward CCW 3D solids have negative 2D signed area.
+                    if is_solid:
+                        if area >= -1e-5:
+                            continue
+                    elif abs(area) < 1e-5:
+                        continue
+                    bx0 = max(0, int(math.floor(min(x_0, x_1, x_2))))
+                    bx1 = min(width_px - 1, int(math.ceil(max(x_0, x_1, x_2))))
+                    by0 = max(0, int(math.floor(min(y_0, y_1, y_2))))
+                    by1 = min(height_px - 1, int(math.ceil(max(y_0, y_1, y_2))))
+                    if bx1 < bx0 or by1 < by0:
+                        continue
+                    xs = np.arange(bx0, bx1 + 1, dtype=np.float64)[None, :]
+                    ys = np.arange(by0, by1 + 1, dtype=np.float64)[:, None]
+                    w0 = ((x_1 - xs) * (y_2 - ys) - (x_2 - xs) * (y_1 - ys)) / area
+                    w1 = ((x_2 - xs) * (y_0 - ys) - (x_0 - xs) * (y_2 - ys)) / area
+                    w2 = 1.0 - w0 - w1
+                    mask_tri = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+                    if not np.any(mask_tri):
+                        continue
+                    zt = w0 * z_0 + w1 * z_1 + w2 * z_2
+                    sub_z = zbuf[by0 : by1 + 1, bx0 : bx1 + 1]
+                    sub_id = idbuf[by0 : by1 + 1, bx0 : bx1 + 1]
+                    upd = mask_tri & (zt > sub_z)
+                    sub_z[upd] = zt[upd]
+                    sub_id[upd] = item.item_no
+
+    counts = {item.item_no: int((idbuf == item.item_no).sum()) for item in bom_items}
+    order = sorted(bom_items, key=lambda it: (counts[it.item_no], it.item_no))
+    yy_mm = y0 + np.arange(height_px, dtype=np.float64)[:, None] / scale_px
+    xx_mm = x0 + np.arange(width_px, dtype=np.float64)[None, :] / scale_px
+    chosen: dict[int, tuple[float, float]] = {}
+    prev_pts: list[tuple[float, float]] = []
+
+    for item in order:
+        part_list = grouped.get(item.description, [])
+        if not part_list:
+            continue
+        mask = idbuf == item.item_no
+        if counts[item.item_no] == 0:
+            tx, ty = _fallback_component_target(part_list[0], target_view)
+        else:
+            edt_mm = np.asarray(distance_transform_edt(mask), dtype=np.float64) / scale_px
+            max_e = float(np.max(edt_mm))
+            cand = mask & (edt_mm >= max(0.55 * max_e, min(max_e, 1.8)))
+            if not np.any(cand):
+                cand = mask
+            score = np.where(cand, edt_mm, -1e9)
+            if prev_pts:
+                dmin = np.full((height_px, width_px), 1e9, dtype=np.float64)
+                for px0, py0 in prev_pts:
+                    dmin = np.minimum(dmin, np.hypot(xx_mm - px0, yy_mm - py0))
+                score = np.where(cand, edt_mm + 0.65 * np.minimum(dmin, 14.0), -1e9)
+            iy, ix = np.unravel_index(int(np.argmax(score)), score.shape)
+            tx = float(x0 + int(ix) / scale_px)
+            ty = float(y0 + int(iy) / scale_px)
+        chosen[item.item_no] = (tx, ty)
+        prev_pts.append((tx, ty))
+
+    return [(item.item_no, chosen[item.item_no]) for item in bom_items if item.item_no in chosen]
+
+
 def add_assembly_bom_and_balloons(
     sheet: DrawingSheet,
     assembly: bd.Compound,
@@ -673,56 +888,54 @@ def add_assembly_bom_and_balloons(
     balloon_distance: float = 30.0,
     balloon_radius: float = 4.5,
     balloon_terminator: str = "dot",
+    *,
+    gpu: bool = False,
 ) -> tuple[list[BOMItem], list[BOMBalloon]]:
-    """Automatically populate sheet BOM items and place radiating balloon callouts on target view.
+    """Populate sheet BOM items and place non-overlapping balloon callouts on ``target_view``.
+
+    Uses per-pixel Z-buffer visibility + Euclidean distance transform (pole of inaccessibility)
+    so each balloon leader lands on visible solid material of its component, and places the
+    balloons via ``place_balloons_sdf`` strictly outside the view silhouette without crossing
+    leaders or overlapping view labels, tables, or other annotations (ISO 6433).
 
     Args:
         sheet: Target `DrawingSheet`.
         assembly: `Compound` assembly containing child components.
         target_view: `SheetView` (typically Isometric or Front) to place balloon callouts on.
-        balloon_distance: Radial offset in paper mm from the component center to the
-            balloon circle.
+        balloon_distance: Radial search envelope hint in paper mm from each visible target
+            to its balloon circle.
         balloon_radius: Radius of the balloon circle in paper mm.
         balloon_terminator: Terminator type at target: `'dot'` (inside body) or
             `'arrow'` (on edge).
+        gpu: Whether SDF computation may use WebGPU JFA+1 instead of CPU SciPy EDT.
 
     Returns:
         Tuple of `(bom_items, balloons)` placed on the sheet.
     """
-    components = extract_assembly_components(assembly)
+    from build123d_techdraw.layout.auto_dimension import place_balloons_sdf
+
     bom_items = generate_assembly_bom(assembly)
     sheet.bom_items = bom_items
 
-    grouped = _group_components_by_label(components)
+    targets = _pick_visible_component_targets(assembly, target_view, bom_items)
+    if not targets:
+        return bom_items, []
 
-    balloons: list[BOMBalloon] = []
-    num_items = len(bom_items)
-
-    for idx, item in enumerate(bom_items):
-        part_list = grouped.get(item.description, [])
-        if not part_list:
-            continue
-        rep_part = part_list[0]
-
-        # Point at the centre of mass; other shape kinds use their bounding-box centre.
-        if isinstance(rep_part, (bd.Solid, bd.Compound)):
-            pt = rep_part.center()
-        else:
-            pt = rep_part.bounding_box().center()
-        target_pt = target_view.to_sheet_3d(float(pt.X), float(pt.Y), float(pt.Z))
-
-        # Distribute balloons evenly around the perimeter of target_view
-        angle = (2.0 * math.pi * idx) / max(num_items, 1)
-        bx = target_pt[0] + math.cos(angle) * balloon_distance
-        by = target_pt[1] + math.sin(angle) * balloon_distance
-
-        balloon = sheet.add_balloon(
-            item_no=item.item_no,
-            target=target_pt,
-            balloon_center=(bx, by),
-            radius=balloon_radius,
-            terminator=balloon_terminator,
-        )
-        balloons.append(balloon)
+    min_dist_mm = max(10.0, float(balloon_radius) * 2.2)
+    max_dist_mm = max(
+        float(balloon_distance) * 1.5,
+        0.5 * math.hypot(target_view.width, target_view.height) + 25.0,
+        55.0,
+    )
+    balloons = place_balloons_sdf(
+        sheet,
+        target_view,
+        targets,
+        gpu=gpu,
+        radius_mm=balloon_radius,
+        terminator=balloon_terminator,
+        min_dist_mm=min_dist_mm,
+        max_dist_mm=max_dist_mm,
+    )
 
     return bom_items, balloons
