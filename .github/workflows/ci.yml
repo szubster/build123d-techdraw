@@ -73,6 +73,7 @@ jobs:
       - name: Verify GPU example raster outputs with perceptual SSIM tolerance (Lavapipe)
         env:
           WGPU_BACKEND_TYPE: Vulkan
+          TECHDRAW_DIFF_DIR: test-diffs
         run: |
           uv run pytest tests/test_examples.py -k "gpu_example_raster or docs_example_assets" --no-cov
           uv run python examples/generate_all.py
@@ -89,6 +90,14 @@ jobs:
           stale = [str(f) for f in files if f.stat().st_mtime_ns <= ts]
           assert not stale, f'Stale outputs not regenerated: {stale}'
           "
+      - name: Upload visual diff artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: examples-visual-diffs
+          path: test-diffs/
+          if-no-files-found: ignore
+          retention-days: 7
 
   test:
     runs-on: ubuntu-latest
@@ -112,8 +121,18 @@ jobs:
       - name: Run full test suite (including GPU raster tests via Lavapipe)
         env:
           WGPU_BACKEND_TYPE: Vulkan
+          TECHDRAW_DIFF_DIR: test-diffs
         run: uv run --python ${{ matrix.python-version }} pytest
       - name: Verify non-GPU code path
         env:
           BUILD123D_TECHDRAW_GPU: "0"
+          TECHDRAW_DIFF_DIR: test-diffs
         run: uv run --python ${{ matrix.python-version }} pytest -m "not gpu" --no-cov
+      - name: Upload visual diff artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-visual-diffs-py${{ matrix.python-version }}
+          path: test-diffs/
+          if-no-files-found: ignore
+          retention-days: 7

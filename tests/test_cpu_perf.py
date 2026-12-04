@@ -11,7 +11,6 @@ import io
 import math
 import re
 import time
-import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,6 +34,7 @@ from build123d_techdraw import (
 from build123d_techdraw.core.view import _filter_coincident_hidden_edges
 from build123d_techdraw.layout.multiview import shutdown_projection_pool
 from build123d_techdraw.renderers.theme import THEME_COLORS
+from build123d_techdraw.testing import extract_pdf_streams
 
 
 @dataclass(frozen=True)
@@ -112,18 +112,6 @@ def _make_png_data_uri(
     img.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     return f"data:image/png;base64,{b64}"
-
-
-def _decompress_pdf_streams(pdf_bytes: bytes) -> list[bytes]:
-    """Extract and inflate all FlateDecode streams from raw PDF bytes."""
-    streams: list[bytes] = []
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, flags=re.DOTALL):
-        raw = match.group(1)
-        try:
-            streams.append(zlib.decompress(raw))
-        except zlib.error:
-            streams.append(raw)
-    return streams
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +319,7 @@ def test_pdf_embedded_raster_image_href_xlink_transform_and_clip(tmp_path: Path)
     assert b"/ExtGState" in pdf_bytes
 
     # Decompress content stream and verify exact transformed CTM & clip operator
-    streams = _decompress_pdf_streams(pdf_bytes)
+    streams = extract_pdf_streams(pdf_bytes)
     joined = b"\n".join(streams).decode("latin1", errors="ignore")
     assert "/Im1 Do" in joined
     assert "/Im2 Do" in joined
@@ -392,7 +380,7 @@ def test_pdf_unicode_type3_symbols_hatches_and_speed(tmp_path: Path) -> None:
     # Dynamic Type 3 Unicode fallback font with ToUnicode CMap for ⌀ (2300), ⏥ (23E5), △ (25B3)
     assert b"/Subtype /Type3" in pdf_bytes
     assert b"/ToUnicode" in pdf_bytes
-    streams = _decompress_pdf_streams(pdf_bytes)
+    streams = extract_pdf_streams(pdf_bytes)
     joined = b"\n".join(streams)
     assert b"<2300>" in joined
     assert b"<23E5>" in joined

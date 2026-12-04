@@ -36,7 +36,7 @@ from build123d_techdraw.layout import (
     place_leaders_sdf,
 )
 from build123d_techdraw.layout.auto_dimension import SheetOccupancy
-from tests.raster_diff import assert_images_match
+from build123d_techdraw.testing import assert_images_match
 
 GOLDEN_HEATMAP_PATH = Path(__file__).parent / "golden_rasters" / "sdf_clearance_heatmap.png"
 

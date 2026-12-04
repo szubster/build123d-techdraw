@@ -1,9 +1,9 @@
-"""Perceptual raster visual regression harness for GPU-rendered drawings and SVG rasters.
+"""Perceptual and pixel-perfect raster visual regression harness.
 
-Combines structural similarity (SSIM via ``scikit-image``) with bounded per-pixel channel
-tolerance so minor 1–2 LSB driver rounding differences across hardware GPUs (Vulkan/D3D12/
-Metal/OpenGL) and headless software Mesa Lavapipe pass cleanly while genuine visual
-regressions fail deterministically and emit a 3-panel diagnostic diff PNG.
+Combines exact byte/pixel equality or structural similarity (SSIM via ``scikit-image``)
+with bounded per-pixel channel tolerance so minor 1–2 LSB driver rounding differences across
+hardware GPUs (Vulkan/D3D12/Metal/OpenGL) and headless software Mesa Lavapipe pass cleanly
+while genuine visual regressions fail deterministically and emit a 3-panel diagnostic PNG.
 """
 
 from __future__ import annotations
@@ -14,13 +14,21 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
-from skimage.metrics import structural_similarity
 
-ImageInput = Image.Image | Path | str | bytes
+from build123d_techdraw.testing._common import (
+    TESTING_INSTALL_HINT,
+    UPDATE_GOLDENS_ENV_VAR,
+    resolve_diff_dir,
+    sanitize_artifact_stem,
+    should_update_goldens,
+)
+
+ImageInput: TypeAlias = Image.Image | Path | str | bytes
 
 _XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 _PNG_DATA_URI_RE = re.compile(
@@ -54,6 +62,9 @@ def _load_rgba_image(source: ImageInput) -> Image.Image:
 
 def _compute_ssim(actual_arr: NDArray[np.uint8], expected_arr: NDArray[np.uint8]) -> float:
     """Compute multi-channel SSIM in [0, 1] safely across arbitrary image sizes."""
+    if np.array_equal(actual_arr, expected_arr):
+        return 1.0
+
     h, w = actual_arr.shape[:2]
     min_dim = min(h, w)
     if min_dim < 3:
@@ -61,11 +72,16 @@ def _compute_ssim(actual_arr: NDArray[np.uint8], expected_arr: NDArray[np.uint8]
         mse = float(np.mean((actual_arr.astype(np.float64) - expected_arr.astype(np.float64)) ** 2))
         return max(0.0, 1.0 - mse / (255.0 * 255.0))
 
+    try:
+        from skimage.metrics import structural_similarity
+    except ImportError as exc:
+        raise ImportError(TESTING_INSTALL_HINT) from exc
+
     win_size = min(7, min_dim)
     if win_size % 2 == 0:
         win_size -= 1
 
-    score = structural_similarity(
+    score = structural_similarity(  # type: ignore[no-untyped-call]  # skimage.metrics lacks type annotations
         expected_arr,
         actual_arr,
         win_size=win_size,
@@ -130,6 +146,7 @@ def compare_images(
     min_ssim: float = 0.985,
     max_diff_pixel_ratio: float = 0.015,
     pixel_tolerance: int = 4,
+    pixel_perfect: bool = False,
     save_diff_to: Path | str | None = None,
     always_save_diff: bool = False,
 ) -> RasterDiffResult:
@@ -143,11 +160,18 @@ def compare_images(
             error exceeding ``pixel_tolerance`` (default ``0.015`` = 1.5%).
         pixel_tolerance: Per-channel 8-bit tolerance ignored as benign driver/raster
             rounding noise (default ``4``).
+        pixel_perfect: If True, enforce zero per-pixel error (``max_abs_diff == 0``,
+            ``min_ssim == 1.0``, ``max_diff_pixel_ratio == 0.0``).
         save_diff_to: Optional path to write a 3-panel visual diff PNG on failure
             (or always if ``always_save_diff=True``).
         always_save_diff: If True and ``save_diff_to`` is set, write the diff PNG even
             when the comparison passes.
     """
+    if pixel_perfect:
+        min_ssim = 1.0
+        max_diff_pixel_ratio = 0.0
+        pixel_tolerance = 0
+
     actual_img = _load_rgba_image(actual)
     expected_img = _load_rgba_image(expected)
 
@@ -179,6 +203,8 @@ def compare_images(
     ssim = _compute_ssim(actual_arr, expected_arr)
 
     passed = (ssim >= min_ssim) and (diff_pixel_ratio <= max_diff_pixel_ratio)
+    if pixel_perfect:
+        passed = passed and (max_abs_diff == 0)
 
     diff_path = None
     if save_diff_to is not None and (not passed or always_save_diff):
@@ -206,25 +232,57 @@ def assert_images_match(
     min_ssim: float = 0.985,
     max_diff_pixel_ratio: float = 0.015,
     pixel_tolerance: int = 4,
+    pixel_perfect: bool = False,
     save_diff_to: Path | str | None = None,
+    diff_dir: Path | str | None = None,
     label: str = "image",
+    update: bool | None = None,
 ) -> RasterDiffResult:
-    """Assert two raster images match perceptually, raising a detailed ``AssertionError``."""
+    """Assert two raster images match, supporting golden updates and CI diff artifacts."""
+    if should_update_goldens(update) and isinstance(expected, (Path, str)):
+        expected_path = Path(expected)
+        expected_path.parent.mkdir(parents=True, exist_ok=True)
+        _load_rgba_image(actual).save(expected_path, format="PNG")
+        return RasterDiffResult(
+            ssim=1.0,
+            max_abs_diff=0,
+            mean_abs_diff=0.0,
+            diff_pixel_ratio=0.0,
+            passed=True,
+            diff_image_path=None,
+        )
+
+    if isinstance(expected, (Path, str)) and not Path(expected).exists():
+        raise AssertionError(
+            f"Missing golden baseline image for {label!r}: {expected}. "
+            f"Re-run with {UPDATE_GOLDENS_ENV_VAR}=1 to create it."
+        )
+
+    resolved_diff_path: Path | str | None = save_diff_to
+    if resolved_diff_path is None:
+        resolved_dir = resolve_diff_dir(diff_dir)
+        if resolved_dir is not None:
+            resolved_diff_path = resolved_dir / f"{sanitize_artifact_stem(label)}_diff.png"
+
     result = compare_images(
         actual,
         expected,
         min_ssim=min_ssim,
         max_diff_pixel_ratio=max_diff_pixel_ratio,
         pixel_tolerance=pixel_tolerance,
-        save_diff_to=save_diff_to,
+        pixel_perfect=pixel_perfect,
+        save_diff_to=resolved_diff_path,
     )
     if not result.passed:
         diff_note = f", diff_png={result.diff_image_path}" if result.diff_image_path else ""
+        tol_eff = 0 if pixel_perfect else pixel_tolerance
+        min_ssim_eff = 1.0 if pixel_perfect else min_ssim
+        max_ratio_eff = 0.0 if pixel_perfect else max_diff_pixel_ratio
         raise AssertionError(
             f"Visual regression detected for {label!r}: "
-            f"ssim={result.ssim:.5f} (min {min_ssim:.5f}), "
-            f"diff_pixel_ratio={result.diff_pixel_ratio:.5f} (max {max_diff_pixel_ratio:.5f}, "
-            f"tol={pixel_tolerance}), max_abs_diff={result.max_abs_diff}, "
+            f"ssim={result.ssim:.5f} (min {min_ssim_eff:.5f}), "
+            f"diff_pixel_ratio={result.diff_pixel_ratio:.5f} (max {max_ratio_eff:.5f}, "
+            f"tol={tol_eff}), max_abs_diff={result.max_abs_diff}, "
             f"mean_abs_diff={result.mean_abs_diff:.3f}{diff_note}"
         )
     return result

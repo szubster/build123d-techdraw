@@ -39,7 +39,7 @@ from build123d_techdraw.gpu import (
     reset_gpu_cache,
     resolve_hlr_backend,
 )
-from tests.raster_diff import assert_images_match, compare_images
+from build123d_techdraw.testing import assert_images_match, compare_images
 
 GOLDEN_DIR = Path(__file__).parent / "golden_rasters"
 
