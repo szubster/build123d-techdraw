@@ -2,25 +2,10 @@
 
 import argparse
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
-
-from advanced_views import generate_advanced_views
-from algebraic_mode_bracket import generate_algebraic_mode_drawing
-from assembly_bom import generate_assembly_bom
-from builder_mode_bracket import generate_builder_mode_drawing
-from custom_title_block_template import generate_custom_title_block_template
-from gpu_hlr_assembly import generate_gpu_hlr_assembly
-from interactive_3d_blueprint import generate_interactive_3d_blueprint
-from machined_housing_features import generate_machined_housing_features
-from precision_flange import generate_precision_flange
-from quickstart_enclosure import generate_quickstart
-from sdf_smart_layout import generate_sdf_smart_layout
-from shaded_technical_views import generate_shaded_technical_views
-from sheet_metal_bracket import generate_sheet_metal_bracket
-from stepped_bracket import generate_stepped_bracket
-from turned_shaft import generate_turned_shaft
-from welded_frame_booklet import generate_welded_frame_booklet
 
 from build123d_techdraw import is_gpu_enabled
 
@@ -50,8 +35,41 @@ GPU_EXAMPLE_PREFIXES: tuple[str, ...] = (
 )
 
 
+def deterministic_svg_paths(repo_root: Path) -> list[Path]:
+    """Return all deterministic golden SVG paths under examples/output and docs/assets/examples."""
+    roots = (
+        repo_root / "examples" / "output",
+        repo_root / "docs" / "assets" / "examples",
+    )
+    matched: list[Path] = []
+    for root in roots:
+        for prefix in DETERMINISTIC_SVG_PREFIXES:
+            svgs = sorted(root.glob(f"{prefix}*.svg"))
+            if not svgs:
+                raise FileNotFoundError(f"No golden SVG files matched '{prefix}*.svg' in {root}")
+            matched.extend(svgs)
+    return matched
+
+
 def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | None = None) -> None:
     """Run all example generators and optionally sync SVG/PNG/HTML assets to docs/assets/examples/."""
+    from advanced_views import generate_advanced_views
+    from algebraic_mode_bracket import generate_algebraic_mode_drawing
+    from assembly_bom import generate_assembly_bom
+    from builder_mode_bracket import generate_builder_mode_drawing
+    from custom_title_block_template import generate_custom_title_block_template
+    from gpu_hlr_assembly import generate_gpu_hlr_assembly
+    from interactive_3d_blueprint import generate_interactive_3d_blueprint
+    from machined_housing_features import generate_machined_housing_features
+    from precision_flange import generate_precision_flange
+    from quickstart_enclosure import generate_quickstart
+    from sdf_smart_layout import generate_sdf_smart_layout
+    from shaded_technical_views import generate_shaded_technical_views
+    from sheet_metal_bracket import generate_sheet_metal_bracket
+    from stepped_bracket import generate_stepped_bracket
+    from turned_shaft import generate_turned_shaft
+    from welded_frame_booklet import generate_welded_frame_booklet
+
     repo_root = Path(__file__).resolve().parent.parent
     docs_assets = repo_root / "docs" / "assets" / "examples"
 
@@ -114,9 +132,23 @@ def main() -> None:
         action="store_true",
         help="Skip GPU-only examples even when GPU support is available.",
     )
+    parser.add_argument(
+        "--check-deterministic-svgs",
+        action="store_true",
+        help="Verify committed deterministic golden SVGs match git HEAD via git diff --exit-code.",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
+    if args.check_deterministic_svgs:
+        rel_paths = [str(p.relative_to(repo_root)) for p in deterministic_svg_paths(repo_root)]
+        result = subprocess.run(
+            ["git", "diff", "--exit-code", "--", *rel_paths],
+            cwd=repo_root,
+            check=False,
+        )
+        sys.exit(result.returncode)
+
     include_gpu = False if args.no_gpu else None
     if args.output_dir is not None:
         generate_all(args.output_dir, sync_docs=False, include_gpu=include_gpu)

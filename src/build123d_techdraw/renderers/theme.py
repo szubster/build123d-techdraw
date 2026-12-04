@@ -1,5 +1,7 @@
 """Theme definitions and CSS custom property palettes for 2D technical drawings."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 
@@ -8,6 +10,18 @@ class Theme(Enum):
     DARK_BLUEPRINT = "dark_blueprint"
     ISO_WHITE = "iso_white"
     PRINT = "iso_white"
+
+    @classmethod
+    def coerce(cls, theme: Theme | str) -> Theme:
+        """Resolve a ``Theme`` enum member or canonical/alias string into a ``Theme``."""
+        if isinstance(theme, Theme):
+            return theme
+        key = theme.strip().lower()
+        if key in ("iso_white", "white", "print"):
+            return cls.ISO_WHITE
+        if key in ("dark_blueprint", "dark", "blueprint"):
+            return cls.DARK_BLUEPRINT
+        raise ValueError(f"Unknown theme {theme!r}; expected 'dark_blueprint' or 'iso_white'.")
 
 
 SHADED_LAYER_CLASSES: dict[Theme, str] = {

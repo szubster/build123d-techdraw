@@ -86,16 +86,6 @@ class SerializedPartMesh:
         }
 
 
-def _coerce_theme(theme: Theme | str) -> Theme:
-    if isinstance(theme, Theme):
-        return theme
-    return (
-        Theme.ISO_WHITE
-        if theme.strip().lower() in ("print", "white", "iso_white")
-        else Theme.DARK_BLUEPRINT
-    )
-
-
 def _extract_components(shape: Shape[Any]) -> list[Shape[Any]]:
     """Recursively extract leaf assembly components, or solids for a single shape."""
     if shape.children:
@@ -524,7 +514,7 @@ class HTMLRenderer:
         crease_angle_deg: float = 20.0,
     ) -> dict[str, Any]:
         """Tessellate and serialize the sheet's 3D model, parts, BOM, and theme metadata."""
-        resolved_theme = _coerce_theme(theme)
+        resolved_theme = Theme.coerce(theme)
         target_shape, iso_bounds = _find_sheet_shape_and_iso_bounds(sheet, override_shape=shape)
 
         raw_parts: list[
@@ -665,7 +655,7 @@ class HTMLRenderer:
         initial_layout: str = "split",
     ) -> str:
         """Render a complete, self-contained HTML5 document string with 2D SVG + 3D WebGL2."""
-        resolved_theme = _coerce_theme(theme)
+        resolved_theme = Theme.coerce(theme)
         layout_mode = "inspector" if initial_layout == "inspector" else "split"
         svg_inline = _strip_xml_declaration(sheet.to_svg(theme=resolved_theme))
         scene_data = cls.serialize_sheet_scene(

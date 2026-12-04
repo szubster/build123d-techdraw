@@ -17,27 +17,15 @@ import matplotlib.pyplot as plt  # noqa: E402
 from build123d_techdraw import Theme, is_gpu_enabled  # noqa: E402
 from build123d_techdraw.renderers.pdf import PDFRenderer  # noqa: E402
 from build123d_techdraw.renderers.theme import THEME_COLORS  # noqa: E402
+from examples.generate_all import (  # noqa: E402
+    DETERMINISTIC_SVG_PREFIXES,
+    GPU_EXAMPLE_PREFIXES,
+    deterministic_svg_paths,
+)
 from tests.raster_diff import assert_images_match, extract_embedded_pngs_from_svg  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
-
-EXPECTED_CPU_PREFIXES = [
-    "quickstart_enclosure",
-    "assembly_drawing",
-    "stepped_bracket",
-    "algebraic_mode_bracket",
-    "builder_mode_bracket",
-    "advanced_views",
-    "precision_flange",
-    "turned_shaft",
-    "welded_frame_booklet",
-    "interactive_3d_blueprint",
-    "sdf_smart_layout",
-    "sheet_metal_bracket",
-    "custom_title_block_template",
-    "machined_housing_features",
-]
 
 EXPECTED_STANDALONE_PNGS = [
     "sdf_smart_layout_heatmap.png",
@@ -69,11 +57,17 @@ def test_all_examples_registered_in_generate_all() -> None:
     generate_all_src = (EXAMPLES_DIR / "generate_all.py").read_text(encoding="utf-8")
     non_drawing_scripts = {"generate_all.py", "benchmark_performance.py"}
     scripts = sorted(p.stem for p in EXAMPLES_DIR.glob("*.py") if p.name not in non_drawing_scripts)
-    assert len(scripts) == 16
+    assert len(scripts) == len(DETERMINISTIC_SVG_PREFIXES) + len(GPU_EXAMPLE_PREFIXES)
     for script in scripts:
         assert f"from {script} import" in generate_all_src, (
             f"Example script '{script}.py' is not imported in examples/generate_all.py"
         )
+
+
+def test_deterministic_svg_paths_cover_all_prefixes() -> None:
+    """Verify every prefix in DETERMINISTIC_SVG_PREFIXES resolves to dark+white SVGs in both dirs."""
+    paths = deterministic_svg_paths(REPO_ROOT)
+    assert len(paths) >= 2 * 2 * len(DETERMINISTIC_SVG_PREFIXES)
 
 
 def test_generate_all_examples_runs_cleanly(tmp_path: Path) -> None:
@@ -86,7 +80,7 @@ def test_generate_all_examples_runs_cleanly(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, f"generate_all.py failed:\n{result.stderr}"
 
-    for prefix in EXPECTED_CPU_PREFIXES:
+    for prefix in DETERMINISTIC_SVG_PREFIXES:
         for suffix in (".svg", "_white.svg", ".pdf", ".dxf"):
             out_file = tmp_path / f"{prefix}{suffix}"
             assert out_file.exists(), f"Missing generated output: {out_file.name}"

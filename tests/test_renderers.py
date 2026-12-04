@@ -325,3 +325,15 @@ def test_borderless_svg_fragment_pdf_ergonomics_and_nested_svg() -> None:
         254.0,
         127.0,
     )
+
+
+def test_theme_coerce() -> None:
+    """Theme.coerce resolves enum values and canonical/alias strings and rejects invalid names."""
+    assert Theme.coerce(Theme.ISO_WHITE) is Theme.ISO_WHITE
+    assert Theme.coerce(Theme.DARK_BLUEPRINT) is Theme.DARK_BLUEPRINT
+    for raw in ("iso_white", "ISO_WHITE", " white ", "print"):
+        assert Theme.coerce(raw) is Theme.ISO_WHITE
+    for raw in ("dark_blueprint", "DARK", " blueprint "):
+        assert Theme.coerce(raw) is Theme.DARK_BLUEPRINT
+    with pytest.raises(ValueError, match="Unknown theme"):
+        Theme.coerce("sepia")

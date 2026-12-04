@@ -67,12 +67,7 @@ class DrawingBooklet:
     ) -> None:
         """Compile all sheets into a single multi-page vector PDF file with auto-pagination and document outline bookmarks."""
         self._paginate()
-        resolved_theme = (
-            Theme.ISO_WHITE
-            if (isinstance(theme, str) and theme.lower() in ("print", "white", "iso_white"))
-            or theme == Theme.ISO_WHITE
-            else Theme.DARK_BLUEPRINT
-        )
+        resolved_theme = Theme.coerce(theme)
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         sheet_data = [
             (sheet.width_mm, sheet.height_mm, sheet.to_svg(resolved_theme)) for sheet in self.sheets

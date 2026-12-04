@@ -193,3 +193,38 @@ def test_multiple_explicit_revisions_are_kept() -> None:
         "ADD MOUNTING HOLES",
         "DUPLICATE LETTER IS KEPT",
     ]
+
+
+def test_top_right_bom_clears_multirow_revision_table() -> None:
+    """Top-right BOM sits cleanly below multi-row revision tables in both SVG and SDF bounds."""
+    import re
+
+    from build123d_techdraw.core.title_block import BOMItem
+    from build123d_techdraw.gpu.sdf import _sheet_bom_table_bbox, _sheet_revision_table_bbox
+
+    sheet = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE)
+    sheet.bom_position = "top_right"
+    sheet.add_revision("A", "INITIAL RELEASE", "2026-11-01", "SZ")
+    sheet.add_revision("B", "ADD CHAMFERS", "2026-11-05", "SZ")
+    sheet.add_revision("C", "TIGHTEN TOLERANCE", "2026-11-10", "SZ")
+    sheet.bom_items.append(
+        BOMItem(
+            item_no=1,
+            qty=1,
+            part_no="BRK-001",
+            description="BRACKET",
+            material="AL6061",
+        )
+    )
+
+    rev_bbox = _sheet_revision_table_bbox(sheet)
+    bom_bbox = _sheet_bom_table_bbox(sheet)
+    assert rev_bbox is not None and bom_bbox is not None
+    assert bom_bbox[1] > rev_bbox[3]
+
+    svg = sheet.to_svg()
+    match = re.search(r'<g class="bom-table" transform="translate\([^,]+,\s*([0-9.]+)\)">', svg)
+    assert match is not None
+    svg_bom_y = float(match.group(1))
+    assert svg_bom_y > rev_bbox[3]
+    assert svg_bom_y == bom_bbox[1]

@@ -463,7 +463,7 @@ def _sheet_bom_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
     bom_h = 5.5 + len(sheet.bom_items) * 5.2
     x0 = sheet.width_mm - sheet.right_margin - width
     if sheet.bom_position == "top_right":
-        rev_h = 10.0 if sheet.revision_rows else 0.0
+        rev_h = (5.0 + len(sheet.revision_rows) * 5.0) if sheet.revision_rows else 0.0
         top_y = sheet.top_margin + rev_h + 2.0
     elif sheet.template is not None:
         tb_y = sheet.template.title_block_bbox(sheet)[1]
