@@ -94,6 +94,7 @@ nav:
       - GPU & Shaders: user-guide/gpu-acceleration.md
       - Interactive 3D HTML: user-guide/interactive-3d-html.md
       - Export Formats (SVG, PDF, DXF, HTML): user-guide/export-formats.md
+      - Visual Regression Testing (CI/CD): user-guide/visual-regression-testing.md
   - API Reference:
       - Overview: api-reference/index.md
       - Core: api-reference/core.md
@@ -102,3 +103,4 @@ nav:
       - Recognizers: api-reference/recognizers.md
       - Renderers: api-reference/renderers.md
       - GPU Acceleration: api-reference/gpu.md
+      - Visual Regression Testing: api-reference/testing.md

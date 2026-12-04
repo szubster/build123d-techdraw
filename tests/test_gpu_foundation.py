@@ -32,7 +32,7 @@ from build123d_techdraw.gpu import (
     sample_shape_edges,
     tessellate_shape,
 )
-from tests.raster_diff import (
+from build123d_techdraw.testing import (
     assert_images_match,
     compare_images,
     extract_embedded_pngs_from_svg,
@@ -722,7 +722,7 @@ def test_ortho_camera_padding_aspect_and_validation() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 6. CI Raster Visual Regression Harness (tests/raster_diff.py)
+# 6. CI Raster Visual Regression Harness (build123d_techdraw.testing)
 # ---------------------------------------------------------------------------
 
 

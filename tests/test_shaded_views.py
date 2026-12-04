@@ -23,7 +23,7 @@ from build123d_techdraw.gpu import (
     reset_gpu_cache,
 )
 from build123d_techdraw.renderers.theme import Theme
-from tests.raster_diff import assert_images_match, extract_embedded_pngs_from_svg
+from build123d_techdraw.testing import assert_images_match, extract_embedded_pngs_from_svg
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden_rasters"
 

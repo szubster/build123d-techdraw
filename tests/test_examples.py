@@ -2,27 +2,23 @@
 
 from __future__ import annotations
 
-import io
 import subprocess
 import sys
 from pathlib import Path
 
-import matplotlib
 import pytest
-from PIL import Image
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-
-from build123d_techdraw import Theme, is_gpu_enabled  # noqa: E402
-from build123d_techdraw.renderers.pdf import PDFRenderer  # noqa: E402
-from build123d_techdraw.renderers.theme import THEME_COLORS  # noqa: E402
-from examples.generate_all import (  # noqa: E402
+from build123d_techdraw import Theme, is_gpu_enabled
+from build123d_techdraw.testing import (
+    assert_images_match,
+    extract_embedded_pngs_from_svg,
+    rasterize_svg,
+)
+from examples.generate_all import (
     DETERMINISTIC_SVG_PREFIXES,
     GPU_EXAMPLE_PREFIXES,
     deterministic_svg_paths,
 )
-from tests.raster_diff import assert_images_match, extract_embedded_pngs_from_svg  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
@@ -34,22 +30,6 @@ EXPECTED_STANDALONE_PNGS = [
     "shaded_bom_colors.png",
     "shaded_xray.png",
 ]
-
-
-def _rasterize_svg_to_image(svg_path: Path, theme: Theme = Theme.ISO_WHITE) -> Image.Image:
-    """Rasterize a sheet SVG to an RGBA PIL Image via matplotlib for perceptual comparison."""
-    svg_code = svg_path.read_text(encoding="utf-8")
-    fig = plt.figure(figsize=(8.4, 5.94), dpi=120)
-    try:
-        ax = fig.add_axes((0.0, 0.0, 1.0, 1.0))
-        PDFRenderer._render_svg_to_ax(ax, svg_code, 420.0, 297.0, THEME_COLORS[theme])
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png", dpi=120)
-        buf.seek(0)
-        with Image.open(buf) as img:
-            return img.convert("RGBA")
-    finally:
-        plt.close(fig)
 
 
 def test_all_examples_registered_in_generate_all() -> None:
@@ -171,8 +151,10 @@ def test_gpu_example_raster_outputs_match_committed(tmp_path: Path) -> None:
             )
 
     # 3. Compare rasterized GPU HLR assembly sheet against committed reference
-    act_hlr = _rasterize_svg_to_image(tmp_path / "gpu_hlr_assembly_white.svg", Theme.ISO_WHITE)
-    exp_hlr = _rasterize_svg_to_image(committed_dir / "gpu_hlr_assembly_white.svg", Theme.ISO_WHITE)
+    act_hlr = rasterize_svg(tmp_path / "gpu_hlr_assembly_white.svg", theme=Theme.ISO_WHITE, dpi=120)
+    exp_hlr = rasterize_svg(
+        committed_dir / "gpu_hlr_assembly_white.svg", theme=Theme.ISO_WHITE, dpi=120
+    )
     assert_images_match(
         act_hlr,
         exp_hlr,
