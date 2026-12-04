@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from build123d_techdraw.annotations.base import Annotation, BBox2D
-from build123d_techdraw.annotations.centerlines import Centerline
+from build123d_techdraw.annotations.centerlines import Centerline, CenterMark
 from build123d_techdraw.annotations.dimensions import LinearDimension
 from build123d_techdraw.annotations.tables import Table
+from build123d_techdraw.core.template import TemplateMode
 
 if TYPE_CHECKING:
     from build123d_techdraw.core.sheet import DrawingSheet
@@ -56,6 +57,9 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
 
     # 1. Title Block Exclusion Zone
     tb_bbox = get_title_block_bbox(sheet)
+    has_title_block = sheet.show_title_block or (
+        sheet.template is not None and sheet.template.mode is TemplateMode.SHEET
+    )
 
     if sheet.template is not None and sheet.template.missing_placeholder == "keep":
         for missing_key in sheet.template.missing_fields(sheet.title_info, sheet=sheet):
@@ -73,7 +77,7 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
     for v in sheet.views:
         v_bbox = (v.min_x, v.min_y, v.max_x, v.max_y)
         # Check title block overlap
-        if not (
+        if has_title_block and not (
             v_bbox[2] < tb_bbox[0]
             or v_bbox[0] > tb_bbox[2]
             or v_bbox[3] < tb_bbox[1]
@@ -146,7 +150,7 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
 
         # Check title block collision (only if title block is enabled on sheet)
         if (
-            sheet.show_title_block
+            has_title_block
             and not (
                 bbox[2] < tb_bbox[0]
                 or bbox[0] > tb_bbox[2]
@@ -188,7 +192,7 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
             if ann1 is ann2:
                 continue
             # Discard pairs if both are in a group or centermark on hole
-            if type(ann1).__name__ == "CenterMark" or type(ann2).__name__ == "CenterMark":
+            if isinstance(ann1, CenterMark) or isinstance(ann2, CenterMark):
                 continue
             # Overlap test with small tolerance
             ox = max(0.0, min(b1[2], b2[2]) - max(b1[0], b2[0]))

@@ -126,3 +126,16 @@ def test_raw_svg_lint_visibility() -> None:
     codes = {i.code for i in issues}
     assert "OVERLAP_ANNOTATION" in codes
     assert "COLLISION_MARGIN" in codes
+
+
+def test_linter_respects_show_title_block_for_views() -> None:
+    """Views overlapping the bottom-right corner are only flagged when a title block is active."""
+    box = bd.Box(80.0, 30.0, 10.0)
+
+    sheet_no_tb = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE, show_title_block=False)
+    sheet_no_tb.add_view(box, view_type=ViewType.FRONT, center=(220.0, 175.0))
+    assert [i for i in run_sheet_lint(sheet_no_tb) if i.code == "COLLISION_TITLE_BLOCK"] == []
+
+    sheet_with_tb = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE, show_title_block=True)
+    sheet_with_tb.add_view(box, view_type=ViewType.FRONT, center=(220.0, 175.0))
+    assert any(i.code == "COLLISION_TITLE_BLOCK" for i in run_sheet_lint(sheet_with_tb))

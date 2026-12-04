@@ -1575,12 +1575,7 @@ class DrawingSheet:
 
     def to_svg(self, theme: Theme | str = Theme.DARK_BLUEPRINT) -> str:
         """Render the complete drawing sheet to an SVG vector string."""
-        if isinstance(theme, str):
-            theme = (
-                Theme.ISO_WHITE
-                if theme.lower() in ("print", "white", "iso_white")
-                else Theme.DARK_BLUEPRINT
-            )
+        theme = Theme.coerce(theme)
         w, h = self.width_mm, self.height_mm
         theme_class = "theme-iso-white" if theme == Theme.ISO_WHITE else "theme-dark-blueprint"
 
@@ -1591,7 +1586,7 @@ class DrawingSheet:
 
         # Position BOM table (bottom-up above title block or top-right below revisions)
         if self.bom_position == "top_right":
-            rev_h = 10.0 if self.revision_rows else 0.0
+            rev_h = (5.0 + len(self.revision_rows) * 5.0) if self.revision_rows else 0.0
             bom_top_y = self.top_margin + rev_h + 2.0
         elif self.template is not None:
             tb_y = self.template.title_block_bbox(self)[1]
@@ -1722,12 +1717,7 @@ class DrawingSheet:
         """Export sheet to a vector PDF file."""
         from build123d_techdraw.renderers.pdf import PDFRenderer
 
-        resolved_theme = (
-            Theme.ISO_WHITE
-            if (isinstance(theme, str) and theme.lower() in ("print", "white", "iso_white"))
-            or theme == Theme.ISO_WHITE
-            else Theme.DARK_BLUEPRINT
-        )
+        resolved_theme = Theme.coerce(theme)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         PDFRenderer.render_sheets_to_pdf(
             [(self.width_mm, self.height_mm, self.to_svg(resolved_theme))], path, resolved_theme

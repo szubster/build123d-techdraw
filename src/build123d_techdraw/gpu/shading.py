@@ -557,19 +557,6 @@ def _png_base64(image: Image.Image) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def _coerce_theme(theme: Theme | str) -> Theme:
-    from build123d_techdraw.renderers.theme import Theme
-
-    if isinstance(theme, Theme):
-        return theme
-    key = theme.strip().lower()
-    if key in ("print", "white", "iso_white"):
-        return Theme.ISO_WHITE
-    if key in ("dark", "blueprint", "dark_blueprint"):
-        return Theme.DARK_BLUEPRINT
-    raise ValueError(f"Unknown theme {theme!r}; expected 'dark_blueprint' or 'iso_white'.")
-
-
 def _parse_color(spec: ColorSpec) -> Vec3:
     """Parse ``'#RRGGBB'`` / CSS colour names or ``(r, g, b)`` floats in ``[0, 1]``."""
     if isinstance(spec, str):
@@ -962,7 +949,7 @@ def render_shaded_view(
     themes = (
         (Theme.DARK_BLUEPRINT, Theme.ISO_WHITE)
         if shading_theme is None
-        else (_coerce_theme(shading_theme),)
+        else (Theme.coerce(shading_theme),)
     )
 
     px_per_model_mm = scale * shading_dpi / _MM_PER_INCH

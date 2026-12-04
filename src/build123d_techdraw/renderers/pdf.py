@@ -26,7 +26,6 @@ import matplotlib.path as mpath  # noqa: E402
 import matplotlib.transforms as mtransforms  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib import ft2font  # noqa: E402
-from matplotlib.backends.backend_pdf import Name, PdfPages  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from build123d_techdraw.renderers.theme import THEME_COLORS, Theme, ThemeColors  # noqa: E402
@@ -98,71 +97,6 @@ _WINANSI_GLYPH_NAMES: dict[str, str] = {
     "§": "section",
     "€": "Euro",
 }
-
-
-class BookmarkedPdfPages(PdfPages):
-    """PdfPages subclass supporting native PDF document outline bookmarks."""
-
-    def __init__(
-        self,
-        filename: str,
-        booklet_title: str = "ENGINEERING DRAWINGS",
-        sheet_titles: list[str] | None = None,
-        metadata: dict[str, Any] | None = None,
-    ):
-        super().__init__(filename, metadata=metadata)
-        self.booklet_title = booklet_title
-        self.sheet_titles = sheet_titles or []
-
-    def close(self) -> None:
-        if self._file is not None and self.sheet_titles:
-            pdf = self._file
-            n = len(pdf.pageList)
-            if n > 0:
-                outlines_obj = pdf.reserveObject("outlines")
-                top_obj = pdf.reserveObject("outline_top")
-                child_objs = [pdf.reserveObject(f"outline_child_{i}") for i in range(n)]
-
-                for i in range(n):
-                    title = self.sheet_titles[i] if i < len(self.sheet_titles) else f"Sheet {i + 1}"
-                    child_dict: dict[str, Any] = {
-                        "Title": title,
-                        "Parent": top_obj,
-                        "Dest": [pdf.pageList[i], Name("Fit")],  # type: ignore[no-untyped-call]
-                    }
-                    if i > 0:
-                        child_dict["Prev"] = child_objs[i - 1]
-                    if i < n - 1:
-                        child_dict["Next"] = child_objs[i + 1]
-                    pdf.writeObject(child_objs[i], child_dict)
-
-                top_dict: dict[str, Any] = {
-                    "Title": self.booklet_title,
-                    "Parent": outlines_obj,
-                    "Count": n,
-                    "Dest": [pdf.pageList[0], Name("Fit")],  # type: ignore[no-untyped-call]
-                }
-                if child_objs:
-                    top_dict["First"] = child_objs[0]
-                    top_dict["Last"] = child_objs[-1]
-                pdf.writeObject(top_obj, top_dict)
-
-                outlines_dict: dict[str, Any] = {
-                    "Type": Name("Outlines"),  # type: ignore[no-untyped-call]
-                    "First": top_obj,
-                    "Last": top_obj,
-                    "Count": n + 1,
-                }
-                pdf.writeObject(outlines_obj, outlines_dict)
-
-                catalog_dict: dict[str, Any] = {
-                    "Type": Name("Catalog"),  # type: ignore[no-untyped-call]
-                    "Pages": pdf.pagesObject,
-                    "Outlines": outlines_obj,
-                }
-                pdf.writeObject(pdf.rootObject, catalog_dict)
-
-        super().close()  # type: ignore[no-untyped-call]
 
 
 # ---------------------------------------------------------------------------
