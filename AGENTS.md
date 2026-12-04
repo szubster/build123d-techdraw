@@ -101,3 +101,10 @@ version, not the major.
 ## Roadmap
 
 Roadmap tracking lives in **Roadmap Kanban** (`roadmap-kanban` MCP, `project_name: "build123d-techdraw"`, task IDs `TD-xx`) as the sole source of truth, backed by Hindsight (`proj-build123d-techdraw`) and Honcho memory (no Notion sync). Query `list_tasks` / `suggest_ready_tasks` to pick up work and mark tasks `done` in Kanban upon completion.
+
+## Routine Refactor & Hygiene
+
+- **Boy Scout rule:** When touching a module >600 LOC or adding >150 LOC to an existing file, either clean up/split the touched area inline (when small) or create a scoped `TD-Rxx` follow-up card in Kanban (`roadmap_group: "Tech Debt & Refactor"`) before wrapping up.
+- **Session triage cadence:** Keep 1–2 `TD-Rxx` cards in Kanban `Ready` alongside feature cards (`TD-xx`) so every session can decide whether to tackle a refactor card, clean up inline, or log newly discovered debt.
+- **Small PR discipline:** Split refactors into focused, reviewable PRs (~150–500 LOC) with zero compatibility shims or layering.
+- **Release hygiene:** Prefer cutting a clean release tag (e.g. `v0.11.0`) on a stable feature baseline before starting multi-PR structural refactors or breaking pre-1.0 cleanups.
