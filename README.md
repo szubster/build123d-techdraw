@@ -265,6 +265,20 @@ Exported SVGs include dynamic CSS variables and an embedded client-side theme sw
 
 ---
 
+## 🖥️ Headless CLI
+
+Generate production-ready PDF, SVG, or DXF blueprints directly from a `build123d` Python script or STEP file without writing drawing boilerplate:
+
+```bash
+# From a build123d Python script
+techdraw generate bracket.py --size A3 --theme iso_white -o bracket.pdf
+
+# From a STEP file
+techdraw generate housing.step -o housing.svg
+```
+
+---
+
 ## 🧪 Development & Quality Standards
 
 `build123d-techdraw` adheres to modern Python packaging and CI/CD standards:

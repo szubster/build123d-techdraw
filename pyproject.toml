@@ -43,6 +43,9 @@ dependencies = [
     "pillow>=10.0.0",
 ]
 
+[project.scripts]
+techdraw = "build123d_techdraw.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/szubster/build123d-techdraw"
 Documentation = "https://szubster.github.io/build123d-techdraw/"

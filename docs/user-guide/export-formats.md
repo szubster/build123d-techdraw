@@ -73,3 +73,9 @@ Export flat 2D profiles directly to DXF for laser cutting, plasma, waterjet, or 
 # Export a 2D face, sketch, or projected view to 1:1 DXF
 sheet.export_dxf("flat_pattern.dxf")
 ```
+
+---
+
+## 🖥️ Headless CLI Export
+
+You can also export `.py` scripts and `.step` files directly from the command line without writing boilerplate export code — see the [CLI User Guide](cli.md).
