@@ -10,7 +10,7 @@ import pytest
 from build123d_techdraw import DrawingSheet, SheetSize, ViewType
 from build123d_techdraw.annotations.dimensions import _estimate_text_width
 from build123d_techdraw.core.view import SheetView
-from build123d_techdraw.layout.auto_dimension import DIM_STACK_STEP_MM, FIRST_DIM_OFFSET_MM
+from build123d_techdraw.layout.dim_stacking import DIM_STACK_STEP_MM, FIRST_DIM_OFFSET_MM
 
 
 def _bracket_front() -> SheetView:
