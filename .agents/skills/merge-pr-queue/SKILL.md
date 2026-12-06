@@ -53,7 +53,9 @@ do it when the user asked to land the PRs.
 5. Next PR.
 6. After the queue: on `origin/main` run all checks, `uv run python examples/generate_all.py`
    (expect no SVG changes), render the sheets the queue touched, and check
-   `gh run list --branch main --limit 3`.
+   `gh run list --branch main --limit 3`. Then explicitly state whether a new Release is
+   recommended right now and briefly explain why (considering recent releases, SemVer impact,
+   downstream needs, and planned roadmap batches).
 
 ## Gotchas
 
