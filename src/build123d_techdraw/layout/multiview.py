@@ -25,6 +25,7 @@ from OCP.TopoDS import TopoDS_Shape
 from scipy.ndimage import distance_transform_edt  # type: ignore[import-untyped]  # scipy ships no type stubs in env
 
 from build123d_techdraw.annotations.callouts import BOMBalloon
+from build123d_techdraw.core.chrome import bom_table_bbox, title_block_bbox
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.part_info import get_part_info
 from build123d_techdraw.core.scale import (
@@ -428,12 +429,12 @@ def add_standard_multiview(
 
     # Exclusion zone at bottom-right for title block and optional stacked BOM table
     has_bom = bool(sheet.bom_items) or any(c.label for c in extract_assembly_components(shape))
-    bom_h = (5.5 + len(sheet.bom_items) * 5.2) if sheet.bom_items else 20.0
-    if sheet.template is not None:
-        tb_bb = sheet.template.title_block_bbox(sheet)
-        tb_h_excl = max(0.0, sheet.height_mm - sheet.bottom_margin - tb_bb[1])
-    else:
-        tb_h_excl = 36.0
+    bom_bb = bom_table_bbox(sheet)
+    bom_h = (bom_bb[3] - bom_bb[1]) if bom_bb is not None else 20.0
+    tb_bb = title_block_bbox(sheet)
+    tb_h_excl = (
+        max(0.0, sheet.height_mm - sheet.bottom_margin - tb_bb[1]) if tb_bb is not None else 0.0
+    )
     bottom_excl = (
         sheet.bottom_margin
         + tb_h_excl

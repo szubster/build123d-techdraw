@@ -30,7 +30,8 @@ from scipy.ndimage import (  # type: ignore[import-untyped]  # scipy ships no ty
 )
 
 from build123d_techdraw.annotations.base import BBox2D
-from build123d_techdraw.annotations.centerlines import CenterMark
+from build123d_techdraw.annotations.centerlines import BoltCircle, Centerline, CenterMark
+from build123d_techdraw.core.chrome import chrome_bboxes
 from build123d_techdraw.gpu.runtime import get_gpu_device, is_gpu_enabled
 
 if TYPE_CHECKING:
@@ -403,89 +404,6 @@ def _mark_mask_bbox(
     if x1 > x0 and y1 > y0:
         mask[y0:y1, x0:x1] = True
     return x0, y0, x1, y1
-
-
-def _sheet_title_block_bbox(sheet: DrawingSheet) -> BBox2D | None:
-    """Return the conservative union of linter and rendered title block bounds."""
-    if sheet.template is not None:
-        if not sheet.show_title_block and sheet.template.mode.value != "sheet":
-            return None
-        return sheet.template.title_block_bbox(sheet)
-    if not sheet.show_title_block:
-        return None
-    from build123d_techdraw.layout.linter import get_title_block_bbox
-
-    lint_bb = get_title_block_bbox(sheet)
-    extra = sheet.title_info.extra_fields
-    if extra:
-        cols = min(3, len(extra))
-        extra_rows = (len(extra) + cols - 1) // cols
-    else:
-        extra_rows = 0
-    render_h = 36.0 + extra_rows * 7.0
-    render_bb = (
-        sheet.width_mm - sheet.right_margin - 145.0,
-        sheet.height_mm - sheet.bottom_margin - render_h,
-        sheet.width_mm - sheet.right_margin,
-        sheet.height_mm - sheet.bottom_margin,
-    )
-    return (
-        min(lint_bb[0], render_bb[0]),
-        min(lint_bb[1], render_bb[1]),
-        max(lint_bb[2], render_bb[2]),
-        max(lint_bb[3], render_bb[3]),
-    )
-
-
-def _sheet_revision_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
-    """Return the top-right revision table bounding box when enabled."""
-    if sheet.template is not None and sheet.template.mode.value == "sheet":
-        show_rev = sheet.template.show_revision_table
-        if not (
-            sheet.revision_rows
-            and ((show_rev is True) or (show_rev is None and not sheet._revision_placeholder))
-        ):
-            return None
-    elif not (sheet.show_title_block and sheet.revision_rows):
-        return None
-    width = 110.0
-    total_h = 5.0 + len(sheet.revision_rows) * 5.0
-    x0 = sheet.width_mm - sheet.right_margin - width
-    y0 = sheet.top_margin
-    return (x0, y0, x0 + width, y0 + total_h)
-
-
-def _sheet_bom_table_bbox(sheet: DrawingSheet) -> BBox2D | None:
-    """Return the BOM table bounding box matching `DrawingSheet.to_svg`."""
-    if not sheet.bom_items:
-        return None
-    width = 175.0
-    bom_h = 5.5 + len(sheet.bom_items) * 5.2
-    x0 = sheet.width_mm - sheet.right_margin - width
-    if sheet.bom_position == "top_right":
-        rev_h = (5.0 + len(sheet.revision_rows) * 5.0) if sheet.revision_rows else 0.0
-        top_y = sheet.top_margin + rev_h + 2.0
-    elif sheet.template is not None:
-        tb_y = sheet.template.title_block_bbox(sheet)[1]
-        top_y = tb_y - bom_h - 1.0
-    else:
-        extra = sheet.title_info.extra_fields
-        extra_rows = (len(extra) + min(3, len(extra)) - 1) // min(3, len(extra)) if extra else 0
-        tb_y = sheet.height_mm - sheet.bottom_margin - 36.0 - extra_rows * 7.0
-        top_y = tb_y - bom_h - 1.0
-    return (x0, top_y, x0 + width, top_y + bom_h)
-
-
-def _sheet_notes_bbox(sheet: DrawingSheet) -> BBox2D | None:
-    """Return the bottom-left general notes exclusion box when enabled."""
-    if not (sheet.show_notes and sheet.notes):
-        return None
-    bx = sheet.left_margin + 5.0
-    by = sheet.height_mm - sheet.bottom_margin - 30.0
-    max_chars = max(len(line) for line in sheet.notes)
-    est_w = max(45.0, min(145.0, max_chars * 1.48 + 4.0))
-    est_bottom = by + 4.5 + max(0, len(sheet.notes) - 1) * 4.2 + 2.5
-    return (bx - 1.5, by - 3.5, bx + est_w, est_bottom)
 
 
 def _view_label_bbox(view: SheetView) -> BBox2D | None:
@@ -1465,14 +1383,8 @@ def compute_sheet_sdf(
         frame_mask[bottom_px:, :] = True
 
     # 2. ISO 7200 title block, revision table, BOM table, and general notes block
-    for ui_box in (
-        _sheet_title_block_bbox(sheet),
-        _sheet_revision_table_bbox(sheet),
-        _sheet_bom_table_bbox(sheet),
-        _sheet_notes_bbox(sheet) if include_notes else None,
-    ):
-        if ui_box is not None:
-            _mark_mask_bbox(frame_mask, ui_box, res, pad_mm=1.0)
+    for ui_box in chrome_bboxes(sheet, include_notes=include_notes):
+        _mark_mask_bbox(frame_mask, ui_box, res, pad_mm=1.0)
 
     obstacle_mask |= frame_mask
 
@@ -1496,10 +1408,10 @@ def compute_sheet_sdf(
 
     obstacle_mask |= geometry_mask
 
-    # 4. Existing annotations' bounding boxes (excluding CenterMark)
+    # 4. Existing annotations' bounding boxes (excluding construction centerlines/marks)
     if include_annotations:
         for ann in sheet.annotations:
-            if isinstance(ann, CenterMark):
+            if isinstance(ann, (CenterMark, Centerline, BoltCircle)):
                 continue
             ann_bb = ann.bounding_box_2d()
             if ann_bb is not None:

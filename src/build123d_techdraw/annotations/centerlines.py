@@ -150,6 +150,11 @@ class Centerline(Annotation):
 
         self._register(view)
 
+    def bounding_box_2d(self) -> BBox2D:
+        x1, y1 = self.start
+        x2, y2 = self.end
+        return (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+
     def to_svg(self) -> str:
         x1, y1 = self.start
         x2, y2 = self.end
@@ -363,6 +368,22 @@ class BoltCircle(Annotation):
             self.resolved = True
 
         self._register(view)
+
+    def bounding_box_2d(self) -> BBox2D:
+        cx, cy = self.center
+        radius = self.diameter / 2.0
+        xs = [cx - radius, cx + radius]
+        ys = [cy - radius, cy + radius]
+        if self.num_holes > 0:
+            step_deg = 360.0 / self.num_holes
+            half = self.hole_cross_size / 2.0
+            for i in range(self.num_holes):
+                angle_rad = math.radians(self.start_angle_deg + i * step_deg)
+                hx = cx + radius * math.cos(angle_rad)
+                hy = cy - radius * math.sin(angle_rad)
+                xs.extend((hx - half, hx + half))
+                ys.extend((hy - half, hy + half))
+        return (min(xs), min(ys), max(xs), max(ys))
 
     def to_svg(self) -> str:
         cx, cy = self.center

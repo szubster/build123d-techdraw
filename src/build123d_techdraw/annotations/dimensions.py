@@ -1004,7 +1004,16 @@ class RadialDimension(Annotation):
 
         self._register(view)
 
-    def to_svg(self) -> str:
+    def _display_text(self) -> str:
+        disp_val = self.text if self.text is not None else f"R{format_dimension_value(self.radius)}"
+        full_str = f"{self.prefix}{disp_val}{self.suffix}"
+        if self.tolerance:
+            full_str += f" {self.tolerance}"
+        return full_str
+
+    def _layout(
+        self,
+    ) -> tuple[float, float, float, float, float, float, float, float, float, str]:
         cx, cy = self.center
         rad = math.radians(self.angle_deg)
         ux = math.cos(rad)
@@ -1013,21 +1022,30 @@ class RadialDimension(Annotation):
         arc_x = cx + ux * self.radius
         arc_y = cy + uy * self.radius
 
-        # Leader extension beyond arc
         leader_len = 10.0
         elbow_x = arc_x + ux * leader_len
         elbow_y = arc_y + uy * leader_len
 
         shelf_dir = 1.0 if ux >= 0 else -1.0
         shelf_x = elbow_x + shelf_dir * self.shelf_length
-
-        disp_val = self.text if self.text is not None else f"R{format_dimension_value(self.radius)}"
-        full_str = f"{self.prefix}{disp_val}{self.suffix}"
-        if self.tolerance:
-            full_str += f" {self.tolerance}"
-
+        full_str = self._display_text()
+        text_w = _estimate_text_width(full_str, self.font_size)
+        far_x = elbow_x + shelf_dir * max(self.shelf_length, 2.0 + text_w)
         text_anchor = "start" if shelf_dir > 0 else "end"
         text_x = elbow_x + (2.0 if shelf_dir > 0 else -2.0)
+        return (arc_x, arc_y, elbow_x, elbow_y, shelf_x, far_x, text_x, ux, uy, text_anchor)
+
+    def bounding_box_2d(self) -> BBox2D:
+        arc_x, arc_y, elbow_x, elbow_y, _shelf_x, far_x, _tx, _ux, _uy, _ta = self._layout()
+        xs = [arc_x, elbow_x, far_x]
+        ys = [arc_y, elbow_y - 1.2 - self.font_size, elbow_y]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def to_svg(self) -> str:
+        arc_x, arc_y, elbow_x, elbow_y, shelf_x, _far_x, text_x, ux, uy, text_anchor = (
+            self._layout()
+        )
+        full_str = self._display_text()
         text_y = elbow_y - 1.2
 
         elements = [
@@ -1900,6 +1918,46 @@ class AngularDimension(Annotation):
 
         self._register(view)
 
+    def _display_text(self, diff: float) -> str:
+        disp_val = (
+            self.text if self.text is not None else f"{format_dimension_value(diff)}{self.suffix}"
+        )
+        full_str = f"{self.prefix}{disp_val}"
+        if self.tolerance:
+            full_str += f" {self.tolerance}"
+        return full_str
+
+    def bounding_box_2d(self) -> BBox2D:
+        cx, cy = self.apex
+        r = self.radius
+        a1 = self.start_angle_deg % 360.0
+        a2 = self.end_angle_deg % 360.0
+        diff = (a2 - a1) % 360.0
+        rad1 = math.radians(a1)
+        rad2 = math.radians(a2)
+
+        ext1_x = cx + (r + 2.0) * math.cos(rad1)
+        ext1_y = cy - (r + 2.0) * math.sin(rad1)
+        ext2_x = cx + (r + 2.0) * math.cos(rad2)
+        ext2_y = cy - (r + 2.0) * math.sin(rad2)
+
+        xs = [cx, ext1_x, ext2_x]
+        ys = [cy, ext1_y, ext2_y]
+        for card in (0.0, 90.0, 180.0, 270.0):
+            if ((card - a1) % 360.0) <= diff + 1e-9:
+                crad = math.radians(card)
+                xs.append(cx + r * math.cos(crad))
+                ys.append(cy - r * math.sin(crad))
+
+        mid_rad = math.radians((a1 + diff / 2.0) % 360.0)
+        text_r = r + 3.0
+        text_x = cx + text_r * math.cos(mid_rad)
+        text_y = cy - text_r * math.sin(mid_rad)
+        text_w = _estimate_text_width(self._display_text(diff), self.font_size)
+        xs.extend((text_x - text_w / 2.0, text_x + text_w / 2.0))
+        ys.extend((text_y - self.font_size, text_y + 0.5))
+        return (min(xs), min(ys), max(xs), max(ys))
+
     def to_svg(self) -> str:
         cx, cy = self.apex
         r = self.radius
@@ -1940,12 +1998,7 @@ class AngularDimension(Annotation):
         text_x = cx + text_r * math.cos(mid_rad)
         text_y = cy - text_r * math.sin(mid_rad)
 
-        disp_val = (
-            self.text if self.text is not None else f"{format_dimension_value(diff)}{self.suffix}"
-        )
-        full_str = f"{self.prefix}{disp_val}"
-        if self.tolerance:
-            full_str += f" {self.tolerance}"
+        full_str = self._display_text(diff)
 
         elements = [
             f'<line x1="{cx:.2f}" y1="{cy:.2f}" x2="{ext1_x:.2f}" y2="{ext1_y:.2f}" class="dim-line" stroke-width="0.25"/>',
@@ -2042,14 +2095,35 @@ class OrdinateDimension(Annotation):
 
         self._register(view)
 
+    def _display_string(self) -> str:
+        px, py = self.point
+        scale = self.view.scale if self.view and self.view.scale else 1.0
+        coord = px if self.direction == "horizontal" else py
+        coord_val = abs(coord - self.datum_coord) / scale
+        return f"{self.prefix}{format_dimension_value(coord_val)}{self.suffix}"
+
+    def bounding_box_2d(self) -> BBox2D:
+        px, py = self.point
+        disp_str = self._display_string()
+        text_w = _estimate_text_width(disp_str, self.font_size)
+        if self.direction == "horizontal":
+            end_y = py - self.extension_length
+            text_x = px + self.jog
+            text_y = end_y - 1.2
+            xs = [px, text_x - text_w / 2.0, text_x + text_w / 2.0]
+            ys = [py, end_y, text_y - self.font_size, text_y + 0.5]
+        else:
+            end_x = px - self.extension_length
+            text_y = py + self.jog
+            text_x = end_x - 1.5
+            xs = [px, end_x, text_x - text_w, text_x]
+            ys = [py, text_y + 1.0 - self.font_size, text_y + 1.5]
+        return (min(xs), min(ys), max(xs), max(ys))
+
     def to_svg(self) -> str:
         px, py = self.point
+        disp_str = self._display_string()
         if self.direction == "horizontal":
-            # Measures X coordinate relative to datum
-            coord_val = abs(px - self.datum_coord) / (
-                self.view.scale if self.view and self.view.scale else 1.0
-            )
-            disp_str = f"{self.prefix}{format_dimension_value(coord_val)}{self.suffix}"
             end_y = py - self.extension_length
             if self.jog != 0.0:
                 mid_y = (py + end_y) / 2.0
@@ -2063,25 +2137,19 @@ class OrdinateDimension(Annotation):
                 <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
                 <text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(disp_str)}</text>
             </g>"""
+        end_x = px - self.extension_length
+        if self.jog != 0.0:
+            mid_x = (px + end_x) / 2.0
+            pts = f"{px:.2f},{py:.2f} {mid_x:.2f},{py:.2f} {mid_x:.2f},{py + self.jog:.2f} {end_x:.2f},{py + self.jog:.2f}"
+            text_y = py + self.jog
         else:
-            # Measures Y coordinate relative to datum
-            coord_val = abs(py - self.datum_coord) / (
-                self.view.scale if self.view and self.view.scale else 1.0
-            )
-            disp_str = f"{self.prefix}{format_dimension_value(coord_val)}{self.suffix}"
-            end_x = px - self.extension_length
-            if self.jog != 0.0:
-                mid_x = (px + end_x) / 2.0
-                pts = f"{px:.2f},{py:.2f} {mid_x:.2f},{py:.2f} {mid_x:.2f},{py + self.jog:.2f} {end_x:.2f},{py + self.jog:.2f}"
-                text_y = py + self.jog
-            else:
-                pts = f"{px:.2f},{py:.2f} {end_x:.2f},{py:.2f}"
-                text_y = py
-            text_x = end_x - 1.5
-            return f"""<g class="ordinate-dim">
-                <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
-                <text x="{text_x:.2f}" y="{text_y + 1.0:.2f}" class="dim-text" text-anchor="end" font-size="{self.font_size:.2f}">{html.escape(disp_str)}</text>
-            </g>"""
+            pts = f"{px:.2f},{py:.2f} {end_x:.2f},{py:.2f}"
+            text_y = py
+        text_x = end_x - 1.5
+        return f"""<g class="ordinate-dim">
+            <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
+            <text x="{text_x:.2f}" y="{text_y + 1.0:.2f}" class="dim-text" text-anchor="end" font-size="{self.font_size:.2f}">{html.escape(disp_str)}</text>
+        </g>"""
 
 
 class OrdinateDimensionGroup(Annotation):
@@ -2218,21 +2286,20 @@ class OrdinateDimensionSet(Annotation):
         self._register(view)
         self.resolved = True
 
-    def to_svg(self) -> str:
-        if not self.view and not self.datum_sheet:
-            return ""
+    def _layout_entries(
+        self,
+    ) -> tuple[bool, float, float, list[tuple[float, float, str]]] | None:
+        if (not self.view and not self.datum_sheet) or not self.coordinates:
+            return None
 
         scale = self.view.scale if self.view and self.view.scale else 1.0
         is_x = self.direction in ("X", "HORIZONTAL")
-        items_svg = []
 
-        # Sort coordinates numerically
         sorted_coords = sorted(
             self.coordinates,
             key=lambda c: float(c) if isinstance(c, (int, float)) else 0.0,
         )
 
-        # Compute paper locations and auto-jogging
         # A coordinate datum is mapped through the view (honours view breaks). A topological
         # datum (``Anchor``) only has a resolved sheet point, so offset linearly from that.
         view = self.view
@@ -2274,14 +2341,46 @@ class OrdinateDimensionSet(Annotation):
         )
         baseline_pos = feature_baseline + self.baseline_offset
 
+        entries: list[tuple[float, float, str]] = []
         for i, c in enumerate(sorted_coords):
             val = float(c) if isinstance(c, (int, float)) else 0.0
-            p_loc = paper_locs[i]
-            jog = jog_offsets[i]
-
             disp_str = "0" if abs(val) < 1e-4 else format_dimension_value(val)
             full_str = f"{self.prefix}{disp_str}{self.suffix}"
+            entries.append((paper_locs[i], jog_offsets[i], full_str))
+        return (is_x, feature_baseline, baseline_pos, entries)
 
+    def bounding_box_2d(self) -> BBox2D | None:
+        layout = self._layout_entries()
+        if layout is None:
+            return None
+        is_x, feature_baseline, baseline_pos, entries = layout
+        xs: list[float] = []
+        ys: list[float] = []
+        for p_loc, jog, full_str in entries:
+            text_w = _estimate_text_width(full_str, self.font_size)
+            if is_x:
+                text_x = p_loc + jog
+                text_y = baseline_pos - 1.2 if self.baseline_offset < 0 else baseline_pos + 3.0
+                xs.extend((p_loc, text_x - text_w / 2.0, text_x + text_w / 2.0))
+                ys.extend((feature_baseline, baseline_pos, text_y - self.font_size, text_y + 0.5))
+            else:
+                text_y = p_loc + jog
+                text_x = baseline_pos - 1.5 if self.baseline_offset < 0 else baseline_pos + 1.5
+                if self.baseline_offset < 0:
+                    xs.extend((feature_baseline, baseline_pos, text_x - text_w, text_x))
+                else:
+                    xs.extend((feature_baseline, baseline_pos, text_x, text_x + text_w))
+                ys.extend((p_loc, text_y + 1.0 - self.font_size, text_y + 1.5))
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def to_svg(self) -> str:
+        layout = self._layout_entries()
+        if layout is None:
+            return ""
+
+        is_x, feature_baseline, baseline_pos, entries = layout
+        items_svg = []
+        for p_loc, jog, full_str in entries:
             if is_x:
                 feat_y = feature_baseline
                 end_y = baseline_pos

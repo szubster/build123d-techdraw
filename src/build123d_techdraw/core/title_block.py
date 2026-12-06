@@ -5,6 +5,19 @@ from dataclasses import dataclass, field
 
 from build123d_techdraw.annotations.symbols import projection_symbol_elements
 
+TITLE_BLOCK_WIDTH_MM: float = 145.0
+TITLE_BLOCK_BASE_HEIGHT_MM: float = 36.0
+TITLE_BLOCK_EXTRA_ROW_HEIGHT_MM: float = 7.0
+TITLE_BLOCK_EXTRA_COLS: int = 3
+
+REVISION_TABLE_WIDTH_MM: float = 110.0
+REVISION_HEADER_HEIGHT_MM: float = 5.0
+REVISION_ROW_HEIGHT_MM: float = 5.0
+
+BOM_TABLE_WIDTH_MM: float = 175.0
+BOM_HEADER_HEIGHT_MM: float = 5.5
+BOM_ROW_HEIGHT_MM: float = 5.2
+
 _STANDARD_FIELD_MAP: dict[str, str] = {
     "PROJECT": "project",
     "TITLE": "drawing_title",
@@ -150,8 +163,8 @@ def render_title_block_svg(
     sheet_height: float,
     margin_right: float = 8.0,
     margin_bottom: float = 8.0,
-    width: float = 145.0,
-    height: float = 36.0,
+    width: float = TITLE_BLOCK_WIDTH_MM,
+    height: float = TITLE_BLOCK_BASE_HEIGHT_MM,
 ) -> str:
     """Render an ISO 7200 title block positioned in the bottom-right corner."""
     bx = sheet_width - margin_right - width
@@ -223,9 +236,9 @@ def render_title_block_svg(
     extra = info.extra_fields
     extra_svg_parts: list[str] = []
     if extra:
-        cols_per_row = min(3, len(extra))
+        cols_per_row = min(TITLE_BLOCK_EXTRA_COLS, len(extra))
         num_rows = (len(extra) + cols_per_row - 1) // cols_per_row
-        row_h = 7.0
+        row_h = TITLE_BLOCK_EXTRA_ROW_HEIGHT_MM
         band_h = num_rows * row_h
         band_y = -band_h
         extra_svg_parts.append(
@@ -316,21 +329,21 @@ def render_revision_table_svg(
     sheet_width: float,
     margin_right: float = 8.0,
     margin_top: float = 8.0,
-    width: float = 110.0,
-    row_height: float = 5.0,
+    width: float = REVISION_TABLE_WIDTH_MM,
+    row_height: float = REVISION_ROW_HEIGHT_MM,
 ) -> str:
     """Render an engineering revision table at the top-right corner."""
     if not revision_rows:
         return ""
 
-    total_h = 5.0 + len(revision_rows) * row_height
+    total_h = REVISION_HEADER_HEIGHT_MM + len(revision_rows) * row_height
     rx = sheet_width - margin_right - width
     ry = margin_top
 
     rows_svg = []
     for i, row in enumerate(revision_rows):
-        y = 5.0 + (i + 1) * row_height - 1.2
-        split_y = 5.0 + (i + 1) * row_height
+        y = REVISION_HEADER_HEIGHT_MM + (i + 1) * row_height - 1.2
+        split_y = REVISION_HEADER_HEIGHT_MM + (i + 1) * row_height
         rows_svg.append(f"""
         <line x1="0" y1="{split_y}" x2="{width}" y2="{split_y}" class="border-sub" stroke-width="0.25"/>
         <text x="4" y="{y:.2f}" class="tb-field-val-sm" text-anchor="middle">{html.escape(row.rev)}</text>
@@ -361,9 +374,9 @@ def render_bom_table_svg(
     sheet_width: float,
     margin_right: float = 8.0,
     top_y: float = 22.0,
-    width: float = 175.0,
-    row_height: float = 5.2,
-    header_height: float = 5.5,
+    width: float = BOM_TABLE_WIDTH_MM,
+    row_height: float = BOM_ROW_HEIGHT_MM,
+    header_height: float = BOM_HEADER_HEIGHT_MM,
 ) -> str:
     """Render a structured BOM (Bill of Materials) table."""
     if not bom_items:

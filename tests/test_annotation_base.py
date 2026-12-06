@@ -4,8 +4,11 @@ import build123d as bd
 import pytest
 
 from build123d_techdraw import (
+    AngularDimension,
     Annotation,
+    BoltCircle,
     BuildDrawing,
+    Centerline,
     CenterMark,
     DrawingBooklet,
     DrawingSheet,
@@ -14,6 +17,10 @@ from build123d_techdraw import (
     GeneralNotes,
     LeaderNote,
     LinearDimension,
+    OrdinateDimension,
+    OrdinateDimensionSet,
+    RadialDimension,
+    SectionCuttingLine,
     SheetDirective,
     SheetSize,
     Table,
@@ -82,6 +89,91 @@ def test_bounding_boxes_match_linter_conventions() -> None:
 
     table = Table(headers=["A"], rows=[["1"]], position=(5.0, 6.0))
     assert table.bounding_box_2d() == (5.0, 6.0, 5.0 + table.width, 6.0 + table.height)
+
+
+def test_remaining_annotation_bounding_boxes() -> None:
+    """Verify bounding_box_2d() for Radial, Angular, Ordinate, SectionCuttingLine, Centerline, BoltCircle."""
+    # RadialDimension (right and left shelf directions)
+    rad_r = RadialDimension(center=(100.0, 100.0), radius=20.0, angle_deg=0.0, shelf_length=12.0)
+    assert rad_r.bounding_box_2d() == pytest.approx((120.0, 95.6, 142.0, 100.0))
+    rad_l = RadialDimension(
+        center=(100.0, 100.0), radius=20.0, angle_deg=180.0, shelf_length=8.0, text="R20 H7"
+    )
+    assert rad_l.bounding_box_2d()[0] < 70.0 - 8.0
+    assert rad_l.bounding_box_2d()[2] == pytest.approx(80.0)
+
+    # AngularDimension sweeping across 90 deg and 180 deg cardinal extrema
+    ang = AngularDimension(
+        apex=(100.0, 100.0), radius=25.0, start_angle_deg=45.0, end_angle_deg=225.0
+    )
+    ang_bb = ang.bounding_box_2d()
+    assert ang_bb[0] <= 75.0  # 180 deg cardinal point (100 - 25)
+    assert ang_bb[1] <= 75.0  # 90 deg cardinal point (100 - 25)
+    assert ang_bb[2] >= 100.0  # apex
+    assert ang_bb[3] >= 100.0 + 27.0 * (2**0.5) / 2.0 - 0.1  # 225 deg extension
+
+    # OrdinateDimension (horizontal and vertical with jog)
+    ord_h = OrdinateDimension(
+        target=(120.0, 80.0),
+        datum_coord=100.0,
+        direction="horizontal",
+        extension_length=12.0,
+        jog=4.0,
+    )
+    assert ord_h.bounding_box_2d() == pytest.approx((120.0, 63.6, 125.92, 80.0))
+    ord_v = OrdinateDimension(
+        target=(80.0, 120.0),
+        datum_coord=100.0,
+        direction="vertical",
+        extension_length=12.0,
+        jog=-3.0,
+    )
+    assert ord_v.bounding_box_2d() == pytest.approx((62.66, 114.8, 80.0, 120.0))
+
+    # OrdinateDimensionSet on a SheetView + empty coordinates -> None
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    view = sheet.add_view(bd.Box(60.0, 40.0, 10.0), ViewType.FRONT, center=(150.0, 150.0))
+    ord_set_x = OrdinateDimensionSet(
+        datum_origin=(-30.0, -20.0),
+        direction="X",
+        coordinates=[0.0, 3.0, 60.0],
+        baseline_offset=-16.0,
+        jog=True,
+        view=view,
+    )
+    os_bb = ord_set_x.bounding_box_2d()
+    assert os_bb is not None
+    assert os_bb[0] <= view.min_x and os_bb[2] >= view.max_x
+    assert os_bb[1] < view.min_y - 16.0 and os_bb[3] == pytest.approx(view.min_y)
+
+    ord_empty = OrdinateDimensionSet(coordinates=[], view=view)
+    assert ord_empty.bounding_box_2d() is None
+
+    # SectionCuttingLine (stepped cut with arrows and labels)
+    sec = SectionCuttingLine(
+        points=[(60.0, 140.0), (100.0, 140.0), (100.0, 160.0), (140.0, 160.0)],
+        label="A",
+        arrow_dir="up",
+    )
+    sec_bb = sec.bounding_box_2d()
+    assert sec_bb is not None
+    assert sec_bb[0] < 60.0 and sec_bb[2] > 140.0
+    assert sec_bb[1] == pytest.approx(139.6)
+    assert sec_bb[3] > 160.0 + 9.5
+
+    # Centerline (non-zero and zero-length)
+    cl = Centerline(start=(40.0, 90.0), end=(120.0, 90.0))
+    assert cl.bounding_box_2d() == (40.0, 90.0, 120.0, 90.0)
+    cl_zero = Centerline(start=(40.0, 90.0), end=(40.0, 90.0))
+    assert cl_zero.bounding_box_2d() == (40.0, 90.0, 40.0, 90.0)
+
+    # BoltCircle (with and without hole crosshairs)
+    bc_plain = BoltCircle(center=(100.0, 100.0), diameter=60.0, num_holes=0)
+    assert bc_plain.bounding_box_2d() == (70.0, 70.0, 130.0, 130.0)
+    bc_holes = BoltCircle(
+        center=(100.0, 100.0), diameter=60.0, num_holes=4, start_angle_deg=0.0, hole_cross_size=4.0
+    )
+    assert bc_holes.bounding_box_2d() == pytest.approx((68.0, 68.0, 132.0, 132.0))
 
 
 def test_sheet_directives_apply_to_sheet() -> None:

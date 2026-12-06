@@ -14,7 +14,7 @@ from build123d.topology import Shape
 
 from build123d_techdraw.annotations.anchors import Anchor
 from build123d_techdraw.annotations.base import Annotation, BBox2D
-from build123d_techdraw.annotations.centerlines import CenterMark
+from build123d_techdraw.annotations.centerlines import BoltCircle, Centerline, CenterMark
 from build123d_techdraw.annotations.dimensions import format_dimension_value, render_arrowhead
 from build123d_techdraw.annotations.resolver import (
     circle_from_resolved_anchor,
@@ -418,7 +418,7 @@ class LeaderNote(Annotation):
         pool = sheet.annotations if sheet is not None else view.annotations
         boxes: list[BBox2D] = []
         for ann in pool:
-            if ann is self or isinstance(ann, CenterMark):
+            if ann is self or isinstance(ann, (CenterMark, Centerline, BoltCircle)):
                 continue
             box = ann.bounding_box_2d()
             if box is not None:
@@ -938,11 +938,12 @@ class SectionCuttingLine(Annotation):
             return -uy, ux
         return uy, -ux
 
-    def to_svg(self) -> str:
+    def _segments(
+        self,
+    ) -> list[tuple[tuple[float, float], tuple[float, float], float, float, float]]:
         pts = self.points
         if len(pts) < 2:
-            return ""
-
+            return []
         segments: list[tuple[tuple[float, float], tuple[float, float], float, float, float]] = []
         for i in range(len(pts) - 1):
             x1, y1 = pts[i]
@@ -951,7 +952,38 @@ class SectionCuttingLine(Annotation):
             seg_len = math.hypot(dx, dy)
             if seg_len > 1e-9:
                 segments.append(((x1, y1), (x2, y2), dx / seg_len, dy / seg_len, seg_len))
+        return segments
 
+    def bounding_box_2d(self) -> BBox2D | None:
+        segments = self._segments()
+        if not segments:
+            return None
+
+        xs: list[float] = []
+        ys: list[float] = []
+        for x, y in self.points:
+            xs.extend((x - 0.4, x + 0.4))
+            ys.extend((y - 0.4, y + 0.4))
+
+        al = self.arrow_length
+        (p0, _, ux0, uy0, _) = segments[0]
+        nx0, ny0 = self._arrow_normal(ux0, uy0)
+        (_, p_last, ux_last, uy_last, _) = segments[-1]
+        nx_last, ny_last = self._arrow_normal(ux_last, uy_last)
+
+        half_lbl_w = max(2.0, len(self.label) * 5.0 * _CHAR_WIDTH_FACTOR / 2.0)
+        for (px, py), (nx, ny) in ((p0, (nx0, ny0)), (p_last, (nx_last, ny_last))):
+            ax, ay = px + nx * al, py + ny * al
+            xs.extend((ax - abs(ny) * 0.9, ax + abs(ny) * 0.9))
+            ys.extend((ay - abs(nx) * 0.9, ay + abs(nx) * 0.9))
+            lx, ly = px + nx * (al + 3.5), py + ny * (al + 3.5) + 1.5
+            xs.extend((lx - half_lbl_w, lx + half_lbl_w))
+            ys.extend((ly - 4.5, ly + 1.0))
+
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def to_svg(self) -> str:
+        segments = self._segments()
         if not segments:
             return ""
 

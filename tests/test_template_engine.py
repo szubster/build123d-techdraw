@@ -24,7 +24,7 @@ from build123d_techdraw import (
     TitleBlockInfo,
     run_sheet_lint,
 )
-from build123d_techdraw.layout.linter import get_title_block_bbox
+from build123d_techdraw.core.chrome import title_block_bbox
 
 _SAMPLE_TB_SVG = """<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="160mm" height="40mm" viewBox="0 0 160 40">
@@ -348,7 +348,8 @@ def test_dxf_template_entities_blocks_attribs_units_and_paperspace(tmp_path: Pat
     assert "#FF0000" in svg
 
     # Verify auto-detected title block bbox covers bottom-right CORP_TB block
-    tb_bb = get_title_block_bbox(sheet)
+    tb_bb = title_block_bbox(sheet)
+    assert tb_bb is not None
     assert tb_bb[0] >= 250.0
     assert tb_bb[1] >= 240.0
 

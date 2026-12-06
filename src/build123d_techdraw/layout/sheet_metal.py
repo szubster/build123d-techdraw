@@ -18,6 +18,7 @@ from build123d_techdraw.annotations.sheet_metal import (
     BendTable,
     PunchTable,
 )
+from build123d_techdraw.core.chrome import notes_bbox, revision_table_bbox, title_block_bbox
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.scale import (
     calculate_auto_scale,
@@ -35,7 +36,6 @@ from build123d_techdraw.layout.auto_dimension import (
     SheetOccupancy,
     _place_stacked_linear_dims,
 )
-from build123d_techdraw.layout.linter import get_title_block_bbox
 from build123d_techdraw.recognizers.sheet_metal import FlatPattern, unfold_sheet_metal
 
 if TYPE_CHECKING:
@@ -82,18 +82,6 @@ class SheetMetalLayout(SheetDirective):
             include_punch_dims=include_punch_dims,
             tolerance=tolerance,
         )
-
-
-def _notes_bbox(sheet: DrawingSheet) -> tuple[float, float, float, float] | None:
-    """Return conservative bounding box for bottom-left general notes if rendered."""
-    if not sheet.show_notes or not sheet.notes:
-        return None
-    bx = sheet.left_margin + 4.0
-    by = sheet.height_mm - sheet.bottom_margin - 34.0
-    max_len = max(len(n) for n in sheet.notes)
-    bw = min(sheet.width_mm * 0.45, max(90.0, max_len * 1.45 + 6.0))
-    bh = 6.0 + len(sheet.notes) * 4.2
-    return (bx, by, bx + bw, by + bh)
 
 
 def _choose_bend_leader_offset(
@@ -144,9 +132,6 @@ def auto_dimension_flat_pattern_view(
 
     sheet = view.sheet
     occupancy = SheetOccupancy(sheet)
-    notes_bb = _notes_bbox(sheet)
-    if notes_bb is not None:
-        occupancy.ann_bboxes.append(notes_bb)
 
     planned: list[PlannedLinearDim] = []
     w_model = fp.blank_width
@@ -314,25 +299,12 @@ def add_sheet_metal_views(
     margin_t = sheet.top_margin
     margin_b = sheet.bottom_margin
 
-    tb_bbox = (
-        get_title_block_bbox(sheet)
-        if sheet.show_title_block
-        else (
-            w_sheet - margin_r,
-            h_sheet - margin_b,
-            w_sheet - margin_r,
-            h_sheet - margin_b,
-        )
-    )
-    tb_top_y = tb_bbox[1]
-    rev_h = (
-        (4.2 + len(sheet.revision_rows) * 4.2 + 4.0)
-        if (sheet.show_title_block and sheet.revision_rows)
-        else 0.0
-    )
-    right_col_top_y = margin_t + rev_h + 2.0
+    tb_bbox = title_block_bbox(sheet)
+    tb_top_y = tb_bbox[1] if tb_bbox is not None else (h_sheet - margin_b)
+    rev_bb = revision_table_bbox(sheet)
+    right_col_top_y = (rev_bb[3] + 2.0) if rev_bb is not None else (margin_t + 2.0)
 
-    notes_bb = _notes_bbox(sheet)
+    notes_bb = notes_bbox(sheet)
     notes_top_y = notes_bb[1] - 4.0 if notes_bb is not None else (h_sheet - margin_b - 6.0)
 
     # Pre-construct schedules to know exact table dimensions for non-overlapping placement

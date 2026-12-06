@@ -22,21 +22,23 @@ from build123d_techdraw.annotations.callouts import (
     LeaderNote,
     leader_bbox_2d,
 )
-from build123d_techdraw.annotations.centerlines import Centerline, CenterMark
+from build123d_techdraw.annotations.centerlines import BoltCircle, Centerline, CenterMark
 from build123d_techdraw.annotations.dimensions import (
     DimensionType,
     LinearDimension,
     format_dimension_value,
 )
+from build123d_techdraw.core.chrome import (
+    bom_table_bbox,
+    notes_bbox,
+    revision_table_bbox,
+    title_block_bbox,
+)
 from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
 from build123d_techdraw.gpu.sdf import (
     SheetDistanceField,
-    _sheet_bom_table_bbox,
-    _sheet_notes_bbox,
-    _sheet_revision_table_bbox,
     compute_sheet_sdf,
 )
-from build123d_techdraw.layout.linter import get_title_block_bbox
 from build123d_techdraw.recognizers.features import (
     RecognizedFeatures,
     recognize_features,
@@ -87,23 +89,21 @@ class SheetOccupancy:
             sheet.width_mm - sheet.right_margin,
             sheet.height_mm - sheet.bottom_margin,
         )
-        self.tb_bbox: tuple[float, float, float, float] | None = (
-            get_title_block_bbox(sheet) if sheet.show_title_block else None
-        )
+        self.tb_bbox: tuple[float, float, float, float] | None = title_block_bbox(sheet)
         self.view_bboxes: list[tuple[SheetView, tuple[float, float, float, float]]] = []
         self.label_bboxes: list[tuple[float, float, float, float]] = []
         self.movable_label_views: set[int] = set()
 
         self.ann_bboxes: list[tuple[float, float, float, float]] = []
         for sheet_box in (
-            _sheet_bom_table_bbox(sheet),
-            _sheet_revision_table_bbox(sheet),
-            _sheet_notes_bbox(sheet),
+            bom_table_bbox(sheet),
+            revision_table_bbox(sheet),
+            notes_bbox(sheet),
         ):
             if sheet_box is not None:
                 self.ann_bboxes.append(sheet_box)
         for ann in sheet.annotations:
-            if isinstance(ann, CenterMark):
+            if isinstance(ann, (CenterMark, Centerline, BoltCircle)):
                 continue
             bb = ann.bounding_box_2d()
             if bb is not None:

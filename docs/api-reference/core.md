@@ -19,6 +19,15 @@
         - BOMItem
         - RevisionEntry
 
+::: build123d_techdraw.core.chrome
+    options:
+      members:
+        - title_block_bbox
+        - revision_table_bbox
+        - bom_table_bbox
+        - notes_bbox
+        - chrome_bboxes
+
 ::: build123d_techdraw.core.template
     options:
       members:
