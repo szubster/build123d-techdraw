@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
 from build123d_techdraw.core.title_block import TitleBlockInfo
 
@@ -199,8 +201,8 @@ def test_top_right_bom_clears_multirow_revision_table() -> None:
     """Top-right BOM sits cleanly below multi-row revision tables in both SVG and SDF bounds."""
     import re
 
+    from build123d_techdraw.core.chrome import bom_table_bbox, revision_table_bbox
     from build123d_techdraw.core.title_block import BOMItem
-    from build123d_techdraw.gpu.sdf import _sheet_bom_table_bbox, _sheet_revision_table_bbox
 
     sheet = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE)
     sheet.bom_position = "top_right"
@@ -217,8 +219,8 @@ def test_top_right_bom_clears_multirow_revision_table() -> None:
         )
     )
 
-    rev_bbox = _sheet_revision_table_bbox(sheet)
-    bom_bbox = _sheet_bom_table_bbox(sheet)
+    rev_bbox = revision_table_bbox(sheet)
+    bom_bbox = bom_table_bbox(sheet)
     assert rev_bbox is not None and bom_bbox is not None
     assert bom_bbox[1] > rev_bbox[3]
 
@@ -228,3 +230,46 @@ def test_top_right_bom_clears_multirow_revision_table() -> None:
     svg_bom_y = float(match.group(1))
     assert svg_bom_y > rev_bbox[3]
     assert svg_bom_y == bom_bbox[1]
+
+
+def test_chrome_bounds_single_source_alignment() -> None:
+    """core.chrome bounds match inspect_layout(), rendered SVG BOM/extra-field positions, and SDF."""
+    import re
+
+    from build123d_techdraw.core.chrome import (
+        bom_table_bbox,
+        chrome_bboxes,
+        notes_bbox,
+        revision_table_bbox,
+        title_block_bbox,
+    )
+    from build123d_techdraw.core.title_block import BOMItem
+
+    sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE, margin=8.0)
+    sheet.set_title_block(
+        title="CHROME BOUNDS",
+        drawing_no="CHR-01",
+        fields={"HEAT_TREAT": "T6", "COATING": "ANODIZE", "CLASS": "A", "SPEC": "ISO 2768"},
+    )
+    sheet.notes = ["1. FIRST NOTE.", "2. SECOND NOTE."]
+    sheet.bom_items.append(
+        BOMItem(item_no=1, qty=2, part_no="P-01", description="BOLT", material="A2")
+    )
+
+    tb_bb = title_block_bbox(sheet)
+    assert tb_bb is not None
+    # 4 extra fields -> 2 rows of 7.0 mm above 36.0 mm base = 50.0 mm tall, 145.0 mm wide
+    assert tb_bb == pytest.approx((420.0 - 8.0 - 145.0, 297.0 - 8.0 - 50.0, 412.0, 289.0))
+    assert sheet.inspect_layout()["title_block_bounds"] == [round(v, 2) for v in tb_bb]
+
+    bom_bb = bom_table_bbox(sheet)
+    assert bom_bb is not None
+    svg = sheet.to_svg()
+    match = re.search(r'<g class="bom-table" transform="translate\([^,]+,\s*([0-9.]+)\)">', svg)
+    assert match is not None
+    assert float(match.group(1)) == pytest.approx(bom_bb[1])
+
+    assert revision_table_bbox(sheet) is not None
+    assert notes_bbox(sheet) is not None
+    assert len(chrome_bboxes(sheet)) == 4
+    assert len(chrome_bboxes(sheet, include_notes=False)) == 3

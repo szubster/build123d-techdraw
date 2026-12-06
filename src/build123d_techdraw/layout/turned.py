@@ -21,6 +21,7 @@ from build123d_techdraw.annotations.dimensions import (
     LinearDimension,
     format_dimension_value,
 )
+from build123d_techdraw.core.chrome import title_block_bbox
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.scale import (
     calculate_auto_scale,
@@ -40,7 +41,6 @@ from build123d_techdraw.layout.auto_dimension import (
     SheetOccupancy,
     _place_stacked_linear_dims,
 )
-from build123d_techdraw.layout.linter import get_title_block_bbox
 from build123d_techdraw.recognizers.turned import (
     RecognizedShaftSegment,
     RecognizedTurnedPart,
@@ -564,7 +564,7 @@ def add_turned_part_views(
     long_plane, end_plane = _build_turned_planes(recognized)
 
     # Available drawable zone (respecting title block & generous space for stacked half-dims/lengths)
-    tb_bbox = get_title_block_bbox(sheet) if sheet.show_title_block else None
+    tb_bbox = title_block_bbox(sheet)
     avail_left = sheet.left_margin + 36.0
     avail_right = sheet.width_mm - sheet.right_margin - 36.0
     avail_top = sheet.top_margin + 32.0

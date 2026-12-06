@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from build123d_techdraw.annotations.base import Annotation, BBox2D
-from build123d_techdraw.annotations.centerlines import Centerline, CenterMark
+from build123d_techdraw.annotations.centerlines import BoltCircle, Centerline, CenterMark
 from build123d_techdraw.annotations.dimensions import LinearDimension
 from build123d_techdraw.annotations.tables import Table
-from build123d_techdraw.core.template import TemplateMode
+from build123d_techdraw.core.chrome import title_block_bbox
 
 if TYPE_CHECKING:
     from build123d_techdraw.core.sheet import DrawingSheet
@@ -28,22 +28,6 @@ class LintIssue:
     bbox: BBox2D | None = None
 
 
-def get_title_block_bbox(sheet: DrawingSheet) -> tuple[float, float, float, float]:
-    """Return the title block exclusion bounding box (min_x, min_y, max_x, max_y)."""
-    if sheet.template is not None:
-        return sheet.template.title_block_bbox(sheet)
-    tb_w = 180.0
-    tb_h = 36.0 + (
-        len(sheet.title_info.extra_fields) * 3.5 if sheet.title_info.extra_fields else 0.0
-    )
-    return (
-        sheet.width_mm - sheet.right_margin - tb_w,
-        sheet.height_mm - sheet.bottom_margin - tb_h,
-        sheet.width_mm - sheet.right_margin,
-        sheet.height_mm - sheet.bottom_margin,
-    )
-
-
 def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
     """Inspect drawing sheet for standards compliance, overlap defects, and boundary clipping."""
     issues: list[LintIssue] = []
@@ -56,10 +40,7 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
     margin_b = sheet.bottom_margin
 
     # 1. Title Block Exclusion Zone
-    tb_bbox = get_title_block_bbox(sheet)
-    has_title_block = sheet.show_title_block or (
-        sheet.template is not None and sheet.template.mode is TemplateMode.SHEET
-    )
+    tb_bbox = title_block_bbox(sheet)
 
     if sheet.template is not None and sheet.template.missing_placeholder == "keep":
         for missing_key in sheet.template.missing_fields(sheet.title_info, sheet=sheet):
@@ -77,7 +58,7 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
     for v in sheet.views:
         v_bbox = (v.min_x, v.min_y, v.max_x, v.max_y)
         # Check title block overlap
-        if has_title_block and not (
+        if tb_bbox is not None and not (
             v_bbox[2] < tb_bbox[0]
             or v_bbox[0] > tb_bbox[2]
             or v_bbox[3] < tb_bbox[1]
@@ -150,7 +131,7 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
 
         # Check title block collision (only if title block is enabled on sheet)
         if (
-            has_title_block
+            tb_bbox is not None
             and not (
                 bbox[2] < tb_bbox[0]
                 or bbox[0] > tb_bbox[2]
@@ -169,15 +150,20 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
                 )
             )
 
-        # Check zero-length linear dimensions
+        # Check zero-length linear dimensions and centerlines
         if isinstance(ann, (LinearDimension, Centerline)):
             dist = math.hypot(ann.end[0] - ann.start[0], ann.end[1] - ann.start[1])
             if dist < 1e-3:
+                msg = (
+                    "Centerline has zero length (start point equals end point)."
+                    if isinstance(ann, Centerline)
+                    else "Linear dimension has zero length (start point equals end point)."
+                )
                 issues.append(
                     LintIssue(
                         code="ZERO_LENGTH_DIMENSION",
                         severity="ERROR",
-                        message="Linear dimension has zero length (start point equals end point).",
+                        message=msg,
                         element=ann,
                         bbox=bbox,
                     )
@@ -191,8 +177,10 @@ def run_sheet_lint(sheet: DrawingSheet) -> list[LintIssue]:
             # Discard if same instance compared against itself
             if ann1 is ann2:
                 continue
-            # Discard pairs if both are in a group or centermark on hole
-            if isinstance(ann1, CenterMark) or isinstance(ann2, CenterMark):
+            # Construction-line geometry (center marks, centerlines, bolt circles) crosses features legitimately
+            if isinstance(ann1, (CenterMark, Centerline, BoltCircle)) or isinstance(
+                ann2, (CenterMark, Centerline, BoltCircle)
+            ):
                 continue
             # Overlap test with small tolerance
             ox = max(0.0, min(b1[2], b2[2]) - max(b1[0], b2[0]))

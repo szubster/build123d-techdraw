@@ -54,6 +54,15 @@ from build123d_techdraw.annotations.surface import (
 from build123d_techdraw.annotations.tables import RawSVG, Table
 from build123d_techdraw.annotations.threads import CosmeticThread
 from build123d_techdraw.context import CURRENT_SHEET
+from build123d_techdraw.core.chrome import (
+    NOTES_FIRST_LINE_Y_MM,
+    NOTES_LINE_STEP_MM,
+    NOTES_OFFSET_BOTTOM_MM,
+    NOTES_OFFSET_X_MM,
+    bom_table_bbox,
+    has_revision_table,
+    title_block_bbox,
+)
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.template import SheetTemplate, TemplateMode
 from build123d_techdraw.core.title_block import (
@@ -1038,26 +1047,12 @@ class DrawingSheet:
             round(self.width_mm - self.right_margin, 2),
             round(self.height_mm - self.bottom_margin, 2),
         ]
-        if self.template is not None:
-            tb_bb = self.template.title_block_bbox(self)
-            tb_bounds = (
-                [round(tb_bb[0], 2), round(tb_bb[1], 2), round(tb_bb[2], 2), round(tb_bb[3], 2)]
-                if (self.show_title_block or self.template.mode is TemplateMode.SHEET)
-                else [0.0, 0.0, 0.0, 0.0]
-            )
-        else:
-            tb_w = 180.0
-            tb_h = 36.0
-            tb_bounds = (
-                [
-                    round(self.width_mm - self.right_margin - tb_w, 2),
-                    round(self.height_mm - self.bottom_margin - tb_h, 2),
-                    round(self.width_mm - self.right_margin, 2),
-                    round(self.height_mm - self.bottom_margin, 2),
-                ]
-                if self.show_title_block
-                else [0.0, 0.0, 0.0, 0.0]
-            )
+        tb_bb = title_block_bbox(self)
+        tb_bounds = (
+            [round(tb_bb[0], 2), round(tb_bb[1], 2), round(tb_bb[2], 2), round(tb_bb[3], 2)]
+            if tb_bb is not None
+            else [0.0, 0.0, 0.0, 0.0]
+        )
 
         views_info = []
         for v in self.views:
@@ -1480,15 +1475,15 @@ class DrawingSheet:
         """Render general notes block in bottom-left."""
         if not self.notes:
             return ""
-        bx = self.left_margin + 5.0
-        by = self.height_mm - self.bottom_margin - 30.0
+        bx = self.left_margin + NOTES_OFFSET_X_MM
+        by = self.height_mm - self.bottom_margin - NOTES_OFFSET_BOTTOM_MM
 
         notes_svg: list[str] = [
             '<text x="0" y="0" class="tb-field-label" font-weight="bold">GENERAL NOTES:</text>'
         ]
         for i, note in enumerate(self.notes):
             notes_svg.append(
-                f'<text x="0" y="{4.5 + i * 4.2:.2f}" class="notes-text">{note}</text>'
+                f'<text x="0" y="{NOTES_FIRST_LINE_Y_MM + i * NOTES_LINE_STEP_MM:.2f}" class="notes-text">{note}</text>'
             )
 
         return f"""
@@ -1585,23 +1580,8 @@ class DrawingSheet:
         annotation_svgs = "".join([a.to_svg() for a in self.annotations])
 
         # Position BOM table (bottom-up above title block or top-right below revisions)
-        if self.bom_position == "top_right":
-            rev_h = (5.0 + len(self.revision_rows) * 5.0) if self.revision_rows else 0.0
-            bom_top_y = self.top_margin + rev_h + 2.0
-        elif self.template is not None:
-            tb_y = self.template.title_block_bbox(self)[1]
-            bom_h = 5.5 + len(self.bom_items) * 5.2
-            bom_top_y = tb_y - bom_h - 1.0
-        else:
-            extra_fields = self.title_info.extra_fields
-            extra_rows = (
-                (len(extra_fields) + min(3, len(extra_fields)) - 1) // min(3, len(extra_fields))
-                if extra_fields
-                else 0
-            )
-            tb_y = h - self.bottom_margin - 36.0 - extra_rows * 7.0
-            bom_h = 5.5 + len(self.bom_items) * 5.2
-            bom_top_y = tb_y - bom_h - 1.0
+        bom_bb = bom_table_bbox(self)
+        bom_top_y = bom_bb[1] if bom_bb is not None else 0.0
 
         template_defs = ""
         if self.template is None:
@@ -1615,7 +1595,7 @@ class DrawingSheet:
             )
             rev_svg = (
                 render_revision_table_svg(self.revision_rows, w, self.right_margin, self.top_margin)
-                if self.show_title_block and self.revision_rows
+                if has_revision_table(self)
                 else ""
             )
         else:
@@ -1632,15 +1612,11 @@ class DrawingSheet:
                 )
                 border_svg = f"{bg_rect}{grid_rect}\n        {template_body}"
                 tb_svg = ""
-                show_rev = self.template.show_revision_table
-                include_rev = bool(self.revision_rows) and (
-                    (show_rev is True) or (show_rev is None and not self._revision_placeholder)
-                )
                 rev_svg = (
                     render_revision_table_svg(
                         self.revision_rows, w, self.right_margin, self.top_margin
                     )
-                    if include_rev
+                    if has_revision_table(self)
                     else ""
                 )
             else:
@@ -1652,7 +1628,7 @@ class DrawingSheet:
                     render_revision_table_svg(
                         self.revision_rows, w, self.right_margin, self.top_margin
                     )
-                    if self.show_title_block and self.revision_rows
+                    if has_revision_table(self)
                     else ""
                 )
         bom_svg = (
