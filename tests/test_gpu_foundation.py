@@ -15,12 +15,19 @@ from build123d.exporters import Drawing
 from PIL import Image
 
 import build123d_techdraw as td
+from build123d_techdraw.core.mesh import (
+    SampledEdgeSet,
+    TessellatedMesh,
+    extract_leaf_shapes,
+    extract_sharp_crease_edges,
+    sample_shape_edges,
+    tessellate_shape,
+)
+from build123d_techdraw.core.part_info import PartInfo, set_part_info
 from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
 from build123d_techdraw.gpu import (
     GPU_ENV_VAR,
     OrthoCamera,
-    SampledEdgeSet,
-    TessellatedMesh,
     compute_ortho_camera,
     compute_ortho_camera_for_points,
     get_gpu_device,
@@ -29,8 +36,6 @@ from build123d_techdraw.gpu import (
     is_gpu_enabled,
     is_gpu_installed,
     reset_gpu_cache,
-    sample_shape_edges,
-    tessellate_shape,
 )
 from build123d_techdraw.testing import (
     assert_images_match,
@@ -398,7 +403,7 @@ def test_wgpu_runtime_info_and_compute_render_smoke() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. OCCT Mesh Tessellation (mesh.py)
+# 3. OCCT Mesh Tessellation (core/mesh.py)
 # ---------------------------------------------------------------------------
 
 
@@ -489,10 +494,86 @@ def test_tessellate_validation_errors() -> None:
         tessellate_shape(box, angular_deflection=-0.1)
     with pytest.raises(TypeError, match="Expected a build123d Shape"):
         tessellate_shape("not-a-shape")
+    with pytest.raises(ValueError, match="linear_deflection"):
+        extract_sharp_crease_edges(box, linear_deflection=0.0)
+    with pytest.raises(ValueError, match="angular_deflection"):
+        extract_sharp_crease_edges(box, angular_deflection=0.0)
+    with pytest.raises(ValueError, match="crease_angle_deg"):
+        extract_sharp_crease_edges(box, crease_angle_deg=-5.0)
+    with pytest.raises(ValueError, match="crease_angle_deg"):
+        extract_sharp_crease_edges(box, crease_angle_deg=190.0)
+
+
+def test_extract_leaf_shapes_preserves_single_part_metadata() -> None:
+    part = bd.Box(10, 10, 10) - bd.Cylinder(2, 12)
+    set_part_info(part, PartInfo(part_no="P-100", material_spec="STEEL"))
+    leaves = extract_leaf_shapes(part)
+    assert leaves == [part]
+
+    # Nested compounds flatten recursively to leaf shapes.
+    sub_a = bd.Box(5, 5, 5)
+    sub_b = bd.Pos(10, 0, 0) * bd.Box(5, 5, 5)
+    nested = bd.Compound(children=[bd.Compound(children=[sub_a]), sub_b])
+    assert extract_leaf_shapes(nested) == [sub_a, sub_b]
+
+
+def test_tessellate_creases_and_edges_on_negative_transform_mirror() -> None:
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    trsf = gp_Trsf()
+    trsf.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)))
+    assert trsf.IsNegative()
+
+    box_solid = (bd.Pos(10.0, 5.0, 3.0) * bd.Box(8.0, 6.0, 4.0)).solid()
+    assert box_solid is not None and box_solid.wrapped is not None
+    mirrored_box = bd.Solid(TopoDS.Solid(box_solid.wrapped.Moved(TopLoc_Location(trsf))))
+    mesh = tessellate_shape(mirrored_box, linear_deflection=0.1)
+    assert mesh.bbox_min == pytest.approx((-14.0, 2.0, 1.0), abs=1e-4)
+    assert mesh.bbox_max == pytest.approx((-6.0, 8.0, 5.0), abs=1e-4)
+
+    p0 = mesh.positions[mesh.indices[:, 0]].astype(np.float64)
+    p1 = mesh.positions[mesh.indices[:, 1]].astype(np.float64)
+    p2 = mesh.positions[mesh.indices[:, 2]].astype(np.float64)
+    signed_vol = float(np.sum(np.einsum("ij,ij->i", p0, np.cross(p1, p2))) / 6.0)
+    assert signed_vol == pytest.approx(192.0, abs=1e-2)
+
+    tri_n = np.cross(p1 - p0, p2 - p0)
+    tri_n /= np.linalg.norm(tri_n, axis=1, keepdims=True)
+    avg_vnorm = (
+        mesh.normals[mesh.indices[:, 0]]
+        + mesh.normals[mesh.indices[:, 1]]
+        + mesh.normals[mesh.indices[:, 2]]
+    ).astype(np.float64)
+    avg_vnorm /= np.linalg.norm(avg_vnorm, axis=1, keepdims=True)
+    assert float(np.min(np.sum(tri_n * avg_vnorm, axis=1))) > 0.99
+
+    creases = extract_sharp_crease_edges(
+        mirrored_box, linear_deflection=0.1, crease_angle_deg=20.0, ensure_meshed=False
+    )
+    assert creases.dtype == np.dtype("<f4")
+    assert creases.shape == (12, 6)
+
+    edge_set = sample_shape_edges(
+        mirrored_box, deflection=0.1, look_from=VIEW_VECTORS[ViewType.ISOMETRIC][0]
+    )
+    assert len(edge_set.edges) == 12
+    assert len([e for e in edge_set.edges if e.is_silhouette_candidate]) == 6
+
+    # Mirrored cylinder: sharp creases exclude vertical UV seam edge.
+    cyl_solid = (bd.Pos(10.0, 0.0, 0.0) * bd.Cylinder(5.0, 12.0)).solid()
+    assert cyl_solid is not None and cyl_solid.wrapped is not None
+    mirrored_cyl = bd.Solid(TopoDS.Solid(cyl_solid.wrapped.Moved(TopLoc_Location(trsf))))
+    cyl_creases = extract_sharp_crease_edges(
+        mirrored_cyl, linear_deflection=0.1, crease_angle_deg=20.0
+    ).reshape(-1, 2, 3)
+    assert cyl_creases.shape[0] > 8
+    assert float(np.max(np.abs(cyl_creases[:, 1, 2] - cyl_creases[:, 0, 2]))) < 1e-3
 
 
 # ---------------------------------------------------------------------------
-# 4. B-Rep edge sampling & analytic silhouettes (mesh.py)
+# 4. B-Rep edge sampling & analytic silhouettes (core/mesh.py)
 # ---------------------------------------------------------------------------
 
 

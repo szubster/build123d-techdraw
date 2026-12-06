@@ -1,4 +1,4 @@
-"""OCCT-to-GPU triangle mesh tessellation and B-Rep/silhouette edge sampling.
+"""Pure-CPU OCCT triangle mesh tessellation, B-Rep/silhouette edge sampling, and crease extraction.
 
 Both `tessellate_shape` and `sample_shape_edges` traverse assembly parts
 and faces in the exact same deterministic order so 1-based `face_ids` in
@@ -50,6 +50,8 @@ from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape
 
+from build123d_techdraw.core.part_info import get_part_info
+
 Vec3 = tuple[float, float, float]
 
 _CURVE_TYPE_NAMES: dict[Any, str] = {
@@ -69,7 +71,7 @@ _CURVED_SURFACE_TYPES = (
 
 @dataclass
 class TessellatedMesh:
-    """GPU-ready triangle mesh extracted from a build123d / OCCT B-Rep shape."""
+    """Triangle mesh extracted from a build123d / OCCT B-Rep shape."""
 
     positions: NDArray[np.float32]  # (V, 3)
     normals: NDArray[np.float32]  # (V, 3)
@@ -161,19 +163,31 @@ class SampledEdgeSet:
         return starts, ends, meta
 
 
-def _extract_leaf_shapes(shape: Shape[Any]) -> list[Shape[Any]]:
-    """Recursively extract leaf child shapes of a build123d Compound, or solids of a Part."""
+def extract_leaf_shapes(shape: Shape[Any]) -> list[Shape[Any]]:
+    """Recursively extract leaf child shapes of a build123d Compound, or solids of a Part.
+
+    For single-solid shapes carrying a ``label``, ``PartInfo``, or ``material`` on the
+    outer wrapper rather than on the unwrapped ``Solid``, preserves ``[shape]`` so BOM
+    metadata is not lost.
+    """
     if shape.children:
         leaves: list[Shape[Any]] = []
         for child in shape.children:
             if child.children:
-                leaves.extend(_extract_leaf_shapes(child))
+                leaves.extend(extract_leaf_shapes(child))
             else:
                 leaves.append(child)
         return leaves
     solids = shape.solids()
     if solids:
-        if len(solids) == 1 and shape.label and not solids[0].label:
+        if (
+            len(solids) == 1
+            and not solids[0].label
+            and get_part_info(solids[0]) is None
+            and (
+                bool(shape.label) or get_part_info(shape) is not None or shape.material is not None
+            )
+        ):
             return [shape]
         return list(solids)
     return [shape]
@@ -182,7 +196,7 @@ def _extract_leaf_shapes(shape: Shape[Any]) -> list[Shape[Any]]:
 def _extract_parts(shape: Shape[Any] | TopoDS_Shape | Any) -> list[tuple[int, str, TopoDS_Shape]]:
     """Return deterministic ``[(part_id, part_name, topo_shape), ...]`` for any CAD input."""
     if isinstance(shape, Shape):
-        leaves = _extract_leaf_shapes(shape)
+        leaves = extract_leaf_shapes(shape)
         parts: list[tuple[int, str, TopoDS_Shape]] = []
         for idx, leaf in enumerate(leaves):
             wrapped = leaf.wrapped
@@ -308,7 +322,7 @@ def tessellate_shape(
     angular_deflection: float = 0.2,
     split_sharp_edges_deg: float | None = 35.0,
 ) -> TessellatedMesh:
-    """Tessellate a build123d or OCCT shape into a GPU-ready `TessellatedMesh`.
+    """Tessellate a build123d or OCCT shape into a `TessellatedMesh`.
 
     Uses ``BRepMesh_IncrementalMesh`` + ``BRep_Tool.Triangulation_s`` with analytical
     OCCT surface normals (falling back to area-weighted triangle normals at degenerate
@@ -364,7 +378,8 @@ def tessellate_shape(
                 continue
 
             trsf = loc.Transformation()
-            flip = (face.Orientation() == TopAbs_REVERSED) ^ trsf.IsNegative()
+            is_reversed = face.Orientation() == TopAbs_REVERSED
+            flip_winding = is_reversed ^ trsf.IsNegative()
 
             face_pos = np.empty((nb_nodes, 3), dtype=np.float32)
             for i in range(1, nb_nodes + 1):
@@ -376,7 +391,7 @@ def tessellate_shape(
             local_tris = np.empty((nb_tris, 3), dtype=np.uint32)
             for t in range(1, nb_tris + 1):
                 i1, i2, i3 = tri.Triangle(t).Get()
-                if flip:
+                if flip_winding:
                     i2, i3 = i3, i2
                 local_tris[t - 1, 0] = i1 - 1
                 local_tris[t - 1, 1] = i2 - 1
@@ -389,8 +404,10 @@ def tessellate_shape(
             if tri.HasNormals():
                 face_norm = np.empty((nb_nodes, 3), dtype=np.float32)
                 for i in range(1, nb_nodes + 1):
+                    # gp_Dir.Transformed(trsf) applies the reflection matrix directly, so
+                    # vertex normals flip only for REVERSED face orientation (not trsf.IsNegative()).
                     nd = tri.Normal(i).Transformed(trsf)
-                    if flip:
+                    if is_reversed:
                         nd = nd.Reversed()
                     nx, ny, nz = float(nd.X()), float(nd.Y()), float(nd.Z())
                     mag = math.sqrt(nx * nx + ny * ny + nz * nz)
@@ -452,12 +469,17 @@ def tessellate_shape(
     )
 
 
-def _face_normal_at_edge_mid(edge: TopoDS_Edge, face: TopoDS_Face) -> NDArray[np.float64] | None:
-    """Evaluate the outward unit normal of ``face`` at the midpoint of ``edge``."""
+def _face_normal_at_edge_param(
+    edge: TopoDS_Edge,
+    face: TopoDS_Face,
+    u_frac: float = 0.5,
+) -> NDArray[np.float64] | None:
+    """Evaluate the outward unit normal of ``face`` along ``edge`` at fractional param ``u_frac``."""
     try:
         c2d = BRepAdaptor_Curve2d(edge, face)
-        t_mid = 0.5 * (c2d.FirstParameter() + c2d.LastParameter())
-        uv = c2d.Value(t_mid)
+        t0 = c2d.FirstParameter()
+        t1 = c2d.LastParameter()
+        uv = c2d.Value(t0 + u_frac * (t1 - t0))
         surf = BRepAdaptor_Surface(face)
         p = gp_Pnt()
         du = gp_Vec()
@@ -468,11 +490,31 @@ def _face_normal_at_edge_mid(edge: TopoDS_Edge, face: TopoDS_Face) -> NDArray[np
         if mag < 1e-12:
             return None
         n = np.array([cross.X() / mag, cross.Y() / mag, cross.Z() / mag], dtype=np.float64)
-        if face.Orientation() == TopAbs_REVERSED:
+        flip = (
+            face.Orientation() == TopAbs_REVERSED
+        ) ^ face.Location().Transformation().IsNegative()
+        if flip:
             n = -n
         return n
     except Exception:
         return None
+
+
+def _faces_form_crease(
+    edge: TopoDS_Edge,
+    face_a: TopoDS_Face,
+    face_b: TopoDS_Face,
+    cos_thresh: float,
+) -> bool:
+    """Return True when two adjacent faces meet at an angle sharper than ``cos_thresh``."""
+    for u_frac in (0.5, 0.25):
+        na = _face_normal_at_edge_param(edge, face_a, u_frac)
+        nb = _face_normal_at_edge_param(edge, face_b, u_frac)
+        if na is None or nb is None:
+            return True
+        if float(np.dot(na, nb)) < cos_thresh:
+            return True
+    return False
 
 
 def _discretize_edge(edge: TopoDS_Edge, deflection: float) -> tuple[NDArray[np.float32], str]:
@@ -513,6 +555,118 @@ def _discretize_edge(edge: TopoDS_Edge, deflection: float) -> tuple[NDArray[np.f
         pts[i, 1] = p.Y()
         pts[i, 2] = p.Z()
     return pts, geom_name
+
+
+def _sample_edge_on_triangulation(
+    edge: TopoDS_Edge,
+    adj_faces: list[TopoDS_Face],
+    deflection: float,
+) -> NDArray[np.float32]:
+    """Extract exact polyline vertices matching an adjacent face triangulation when available."""
+    for face in adj_faces:
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face, loc)
+        if tri is None:
+            continue
+        pot = BRep_Tool.PolygonOnTriangulation_s(edge, tri, loc)
+        if pot is not None and pot.NbNodes() >= 2:
+            trsf = loc.Transformation()
+            nodes = pot.Nodes()
+            pts = np.empty((pot.NbNodes(), 3), dtype=np.float32)
+            for out_idx, node_idx in enumerate(range(nodes.Lower(), nodes.Upper() + 1)):
+                p = tri.Node(nodes.Value(node_idx)).Transformed(trsf)
+                pts[out_idx, 0] = p.X()
+                pts[out_idx, 1] = p.Y()
+                pts[out_idx, 2] = p.Z()
+            return pts
+
+    pts, _geom = _discretize_edge(edge, deflection)
+    return pts
+
+
+def extract_sharp_crease_edges(
+    shape: Shape[Any] | TopoDS_Shape | Any,
+    *,
+    linear_deflection: float = 0.05,
+    angular_deflection: float = 0.2,
+    crease_angle_deg: float = 20.0,
+    ensure_meshed: bool = True,
+) -> NDArray[np.float32]:
+    """Extract 3D line-segment pairs ``(S, 6)`` for boundary and sharp crease B-Rep edges.
+
+    Prefers exact ``PolygonOnTriangulation`` vertices from the OCCT face mesh so crease
+    polylines align seamlessly with triangle edges (falling back to curve discretization
+    when triangulation polygons are unavailable). Excludes degenerated edges and closed
+    surface UV seam edges.
+
+    Args:
+        shape: build123d ``Shape`` or raw OCCT ``TopoDS_Shape``.
+        linear_deflection: Chordal tolerance in model units (mm).
+        angular_deflection: Angular tolerance in radians used when ``ensure_meshed=True``.
+        crease_angle_deg: Dihedral angle threshold in degrees above which a shared edge
+            is emitted as a sharp crease.
+        ensure_meshed: Run ``BRepMesh_IncrementalMesh`` before sampling edge polygons.
+            Set to ``False`` when ``tessellate_shape`` already meshed ``shape`` with the
+            same deflection parameters.
+
+    Returns:
+        Contiguous ``(S, 6)`` little-endian ``float32`` array with ``[x0, y0, z0, x1, y1, z1]``
+        per line segment.
+    """
+    if linear_deflection <= 0.0:
+        raise ValueError(f"linear_deflection must be positive, got {linear_deflection}.")
+    if angular_deflection <= 0.0:
+        raise ValueError(f"angular_deflection must be positive, got {angular_deflection}.")
+    if not (0.0 <= crease_angle_deg <= 180.0):
+        raise ValueError(f"crease_angle_deg must be between 0 and 180, got {crease_angle_deg}.")
+
+    parts = _extract_parts(shape)
+    cos_thresh = math.cos(math.radians(crease_angle_deg))
+    seg_chunks: list[NDArray[np.float32]] = []
+
+    for _part_id, _part_name, part_topo in parts:
+        if ensure_meshed:
+            BRepMesh_IncrementalMesh(part_topo, linear_deflection, False, angular_deflection, True)
+
+        face_map = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        TopExp.MapShapes_s(part_topo, TopAbs_FACE, face_map)
+
+        ef_map = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+        TopExp.MapShapesAndAncestors_s(part_topo, TopAbs_EDGE, TopAbs_FACE, ef_map)
+
+        for e_idx in range(1, ef_map.Extent() + 1):
+            edge = TopoDS.Edge(ef_map.FindKey(e_idx))
+            if BRep_Tool.Degenerated_s(edge):
+                continue
+
+            adj_faces: list[TopoDS_Face] = []
+            seen_ids: set[int] = set()
+            for raw_face in ef_map.FindFromIndex(e_idx):
+                local_fid = face_map.FindIndex(raw_face)
+                if local_fid > 0 and local_fid not in seen_ids:
+                    seen_ids.add(local_fid)
+                    adj_faces.append(TopoDS.Face(raw_face))
+
+            is_crease = False
+            if len(adj_faces) == 1:
+                # Exclude closed surface seam edges; retain true open-shell boundary edges.
+                is_crease = not BRep_Tool.IsClosed_s(edge, adj_faces[0])
+            elif len(adj_faces) > 2:
+                is_crease = True
+            elif len(adj_faces) == 2:
+                is_crease = _faces_form_crease(edge, adj_faces[0], adj_faces[1], cos_thresh)
+
+            if not is_crease:
+                continue
+
+            pts = _sample_edge_on_triangulation(edge, adj_faces, linear_deflection)
+            if pts.shape[0] < 2:
+                continue
+            seg_chunks.append(np.hstack((pts[:-1], pts[1:])))
+
+    if not seg_chunks:
+        return np.empty((0, 6), dtype="<f4")
+    return np.ascontiguousarray(np.concatenate(seg_chunks, axis=0), dtype="<f4")
 
 
 def _angles_in_range(angle: float, lo: float, hi: float, eps: float = 1e-6) -> list[float]:
@@ -843,7 +997,7 @@ def sample_shape_edges(
     deflection: float = 0.05,
     look_from: Vec3 | None = None,
 ) -> SampledEdgeSet:
-    """Extract discretized B-Rep edges and optional analytic silhouettes for GPU HLR.
+    """Extract discretized B-Rep edges and optional analytic silhouettes.
 
     Args:
         shape: build123d ``Shape`` or OCCT ``TopoDS_Shape``.
@@ -900,8 +1054,8 @@ def sample_shape_edges(
             is_smooth = False
             is_silhouette_cand = False
             if len(adj_faces) >= 2:
-                na = _face_normal_at_edge_mid(edge, adj_faces[0][1])
-                nb = _face_normal_at_edge_mid(edge, adj_faces[1][1])
+                na = _face_normal_at_edge_param(edge, adj_faces[0][1])
+                nb = _face_normal_at_edge_param(edge, adj_faces[1][1])
                 if na is not None and nb is not None:
                     if float(np.dot(na, nb)) >= math.cos(math.radians(5.0)):
                         is_smooth = True

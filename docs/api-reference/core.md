@@ -57,3 +57,14 @@
         - format_iso_scale
         - find_closest_iso_scale
         - calculate_auto_scale
+
+::: build123d_techdraw.core.mesh
+    options:
+      members:
+        - TessellatedMesh
+        - SampledEdge
+        - SampledEdgeSet
+        - extract_leaf_shapes
+        - tessellate_shape
+        - extract_sharp_crease_edges
+        - sample_shape_edges

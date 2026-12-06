@@ -36,14 +36,14 @@ from OCP.TopAbs import TopAbs_FACE
 from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS_Shape
 
-from build123d_techdraw.gpu.camera import OrthoCamera, compute_ortho_camera_for_points
-from build123d_techdraw.gpu.mesh import (
+from build123d_techdraw.core.mesh import (
     SampledEdge,
     SampledEdgeSet,
     TessellatedMesh,
     sample_shape_edges,
     tessellate_shape,
 )
+from build123d_techdraw.gpu.camera import OrthoCamera, compute_ortho_camera_for_points
 from build123d_techdraw.gpu.runtime import get_gpu_device, is_gpu_enabled
 
 if TYPE_CHECKING:

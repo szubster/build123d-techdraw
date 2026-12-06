@@ -33,8 +33,8 @@ from build123d.topology import Shape
 from numpy.typing import NDArray
 from PIL import Image, ImageColor
 
+from build123d_techdraw.core.mesh import TessellatedMesh, tessellate_shape
 from build123d_techdraw.gpu.camera import OrthoCamera, compute_ortho_camera_for_points
-from build123d_techdraw.gpu.mesh import TessellatedMesh, tessellate_shape
 from build123d_techdraw.gpu.runtime import get_gpu_device, is_gpu_enabled
 
 if TYPE_CHECKING:
