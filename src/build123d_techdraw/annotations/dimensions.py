@@ -573,7 +573,7 @@ class LinearDimension(Annotation):
         the outline, then every ``DIM_STACK_STEP_MM`` past rows already taken by parallel
         dimensions of the view. Dimensions already outside the outline keep their offset.
         """
-        from build123d_techdraw.layout.auto_dimension import (
+        from build123d_techdraw.layout.dim_stacking import (
             DIM_STACK_STEP_MM,
             FIRST_DIM_OFFSET_MM,
         )

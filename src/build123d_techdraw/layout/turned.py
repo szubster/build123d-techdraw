@@ -36,11 +36,11 @@ from build123d_techdraw.core.view import (
     project_plane_to_view,
     project_section_to_view,
 )
-from build123d_techdraw.layout.auto_dimension import (
+from build123d_techdraw.layout.dim_stacking import (
     PlannedLinearDim,
-    SheetOccupancy,
-    _place_stacked_linear_dims,
+    place_stacked_linear_dims,
 )
+from build123d_techdraw.layout.occupancy import SheetOccupancy
 from build123d_techdraw.recognizers.turned import (
     RecognizedShaftSegment,
     RecognizedTurnedPart,
@@ -380,7 +380,7 @@ def auto_dimension_turned_view(
                 )
 
         # Place stacked lengths using exact model lengths so values stay true at any scale
-        placed_lengths = _place_stacked_linear_dims(planned_lengths, occupancy, all_views)
+        placed_lengths = place_stacked_linear_dims(planned_lengths, occupancy, all_views)
         for ld in placed_lengths:
             paper_span = abs(ld.end[0] - ld.start[0])
             model_span = paper_span / view.scale if view.scale else paper_span

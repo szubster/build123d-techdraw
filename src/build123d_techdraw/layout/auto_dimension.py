@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 import build123d as bd
@@ -20,24 +19,22 @@ from build123d_techdraw.annotations.callouts import (
     BOMBalloon,
     HoleCallout,
     LeaderNote,
-    leader_bbox_2d,
 )
-from build123d_techdraw.annotations.centerlines import BoltCircle, Centerline, CenterMark
-from build123d_techdraw.annotations.dimensions import (
-    DimensionType,
-    LinearDimension,
-    format_dimension_value,
-)
-from build123d_techdraw.core.chrome import (
-    bom_table_bbox,
-    notes_bbox,
-    revision_table_bbox,
-    title_block_bbox,
-)
+from build123d_techdraw.annotations.centerlines import Centerline
+from build123d_techdraw.annotations.dimensions import format_dimension_value
 from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
 from build123d_techdraw.gpu.sdf import (
     SheetDistanceField,
     compute_sheet_sdf,
+)
+from build123d_techdraw.layout.dim_stacking import PlannedLinearDim, place_stacked_linear_dims
+from build123d_techdraw.layout.occupancy import (
+    SheetOccupancy,
+    bbox_is_linter_clean,
+    find_collision_free_leader_offset,
+    is_linter_clean_leader,
+    leader_shelf_bbox,
+    peer_target_boxes,
 )
 from build123d_techdraw.recognizers.features import (
     RecognizedFeatures,
@@ -47,130 +44,6 @@ from build123d_techdraw.recognizers.features import (
 if TYPE_CHECKING:
     from build123d_techdraw.core.sheet import DrawingSheet
     from build123d_techdraw.core.view import SheetView
-
-FIRST_DIM_OFFSET_MM = 10.0
-DIM_STACK_STEP_MM = 7.0
-MAX_STACK_TIERS = 8
-
-
-@dataclass
-class PlannedLinearDim:
-    """Intermediate representation of a linear dimension before collision-free stacking."""
-
-    view: SheetView
-    orientation: str  # "horizontal" or "vertical"
-    p1_sheet: float  # X for horizontal, Y for vertical
-    p2_sheet: float  # X for horizontal, Y for vertical
-    span_mm: float
-    prefix: str = ""
-    tolerance: str | None = None
-    preferred_side: str | None = None  # "top"|"bottom" for horizontal, "left"|"right" for vertical
-
-
-def _bboxes_overlap(
-    b1: tuple[float, float, float, float],
-    b2: tuple[float, float, float, float],
-    pad: float = 1.0,
-) -> bool:
-    """Return True if two 2D bounding boxes overlap (with optional padding)."""
-    return not (
-        b1[2] + pad <= b2[0] or b1[0] - pad >= b2[2] or b1[3] + pad <= b2[1] or b1[1] - pad >= b2[3]
-    )
-
-
-class SheetOccupancy:
-    """Tracks occupied 2D regions on a DrawingSheet using linter-compatible bounding boxes."""
-
-    def __init__(self, sheet: DrawingSheet) -> None:
-        self.sheet = sheet
-        self.bounds = (
-            sheet.left_margin,
-            sheet.top_margin,
-            sheet.width_mm - sheet.right_margin,
-            sheet.height_mm - sheet.bottom_margin,
-        )
-        self.tb_bbox: tuple[float, float, float, float] | None = title_block_bbox(sheet)
-        self.view_bboxes: list[tuple[SheetView, tuple[float, float, float, float]]] = []
-        self.label_bboxes: list[tuple[float, float, float, float]] = []
-        self.movable_label_views: set[int] = set()
-
-        self.ann_bboxes: list[tuple[float, float, float, float]] = []
-        for sheet_box in (
-            bom_table_bbox(sheet),
-            revision_table_bbox(sheet),
-            notes_bbox(sheet),
-        ):
-            if sheet_box is not None:
-                self.ann_bboxes.append(sheet_box)
-        for ann in sheet.annotations:
-            if isinstance(ann, (CenterMark, Centerline, BoltCircle)):
-                continue
-            bb = ann.bounding_box_2d()
-            if bb is not None:
-                self.ann_bboxes.append(bb)
-
-        for v in sheet.views:
-            self.view_bboxes.append((v, (v.min_x, v.min_y, v.max_x, v.max_y)))
-            if v.view_label:
-                has_below = any(
-                    ov is not v
-                    and ov.center_y > v.center_y + 5.0
-                    and abs(ov.center_x - v.center_x) < 120.0
-                    for ov in sheet.views
-                )
-                probe_below = (v.center_x - 24.0, v.max_y + 2.0, v.center_x + 24.0, v.max_y + 38.0)
-                below_clear = (
-                    not has_below
-                    and v.max_y + 38.0 <= self.bounds[3]
-                    and (
-                        self.tb_bbox is None
-                        or not _bboxes_overlap(probe_below, self.tb_bbox, pad=1.0)
-                    )
-                    and not any(_bboxes_overlap(probe_below, ab, pad=1.0) for ab in self.ann_bboxes)
-                )
-                if below_clear:
-                    self.movable_label_views.add(id(v))
-                else:
-                    self.label_bboxes.append(
-                        (v.center_x - 22.0, v.max_y + 1.5, v.center_x + 22.0, v.max_y + 11.5)
-                    )
-
-    def in_bounds(self, bbox: tuple[float, float, float, float]) -> bool:
-        """Return True if bbox lies strictly inside sheet drawable margins."""
-        return (
-            bbox[0] >= self.bounds[0]
-            and bbox[1] >= self.bounds[1]
-            and bbox[2] <= self.bounds[2]
-            and bbox[3] <= self.bounds[3]
-        )
-
-    def collides(
-        self,
-        bbox: tuple[float, float, float, float],
-        *,
-        ignore_view: SheetView | None = None,
-        check_own_view_geom: bool = False,
-    ) -> bool:
-        """Return True if bbox collides with margins, title block, views, labels, or annotations."""
-        if not self.in_bounds(bbox):
-            return True
-        if self.tb_bbox is not None and _bboxes_overlap(bbox, self.tb_bbox, pad=1.5):
-            return True
-        for v, v_bb in self.view_bboxes:
-            if not check_own_view_geom and v is ignore_view:
-                continue
-            if _bboxes_overlap(bbox, v_bb, pad=1.5):
-                return True
-        for l_bb in self.label_bboxes:
-            if _bboxes_overlap(bbox, l_bb, pad=1.0):
-                return True
-        return any(_bboxes_overlap(bbox, a_bb, pad=1.0) for a_bb in self.ann_bboxes)
-
-    def register(self, ann: Annotation) -> None:
-        """Register a newly placed annotation's 2D bounding box."""
-        bb = ann.bounding_box_2d()
-        if bb is not None:
-            self.ann_bboxes.append(bb)
 
 
 def _pick_view(
@@ -182,397 +55,6 @@ def _pick_view(
         if vt in views_map:
             return views_map[vt]
     return None
-
-
-def _preferred_sides_for_view(
-    view: SheetView,
-    all_views: list[SheetView],
-) -> dict[str, list[str]]:
-    """Choose outer/unobstructed side order ('top'/'bottom', 'left'/'right') for a view."""
-    # Check if other views sit above, below, left, or right of this view
-    has_above = any(
-        ov is not view
-        and ov.center_y < view.center_y - 5.0
-        and abs(ov.center_x - view.center_x) < 120.0
-        for ov in all_views
-    )
-    has_below = any(
-        ov is not view
-        and ov.center_y > view.center_y + 5.0
-        and abs(ov.center_x - view.center_x) < 120.0
-        for ov in all_views
-    )
-    has_left = any(
-        ov is not view
-        and ov.center_x < view.center_x - 5.0
-        and abs(ov.center_y - view.center_y) < 120.0
-        for ov in all_views
-    )
-    has_right = any(
-        ov is not view
-        and ov.center_x > view.center_x + 5.0
-        and abs(ov.center_y - view.center_y) < 120.0
-        for ov in all_views
-    )
-
-    h_sides = ["bottom", "top"]
-    if has_below and not has_above:
-        h_sides = ["top", "bottom"]
-    elif not has_below and has_above:
-        h_sides = ["bottom", "top"]
-
-    v_sides = ["left", "right"]
-    if has_left and not has_right:
-        v_sides = ["right", "left"]
-    elif not has_left and has_right:
-        v_sides = ["left", "right"]
-
-    return {"horizontal": h_sides, "vertical": v_sides}
-
-
-def _dim_tier_candidate(
-    view: SheetView,
-    item: PlannedLinearDim,
-    orientation: str,
-    side: str,
-    tier: int,
-) -> tuple[tuple[float, float], tuple[float, float], float, BBox2D]:
-    """Compute ``(start, end, offset, cand_bbox)`` for a single stacked dimension tier."""
-    dist = FIRST_DIM_OFFSET_MM + tier * DIM_STACK_STEP_MM
-    if orientation == "horizontal":
-        y_ref = view.max_y if side == "bottom" else view.min_y
-        offset = dist if side == "bottom" else -dist
-        dim_y = y_ref + offset
-        bbox = (
-            min(item.p1_sheet, item.p2_sheet),
-            dim_y - 3.5,
-            max(item.p1_sheet, item.p2_sheet),
-            dim_y + 2.0,
-        )
-        return (item.p1_sheet, y_ref), (item.p2_sheet, y_ref), offset, bbox
-    x_ref = view.max_x if side == "right" else view.min_x
-    offset = dist if side == "right" else -dist
-    dim_x = x_ref + offset
-    bbox = (
-        dim_x - 3.5,
-        min(item.p1_sheet, item.p2_sheet),
-        dim_x + 2.0,
-        max(item.p1_sheet, item.p2_sheet),
-    )
-    return (x_ref, item.p1_sheet), (x_ref, item.p2_sheet), offset, bbox
-
-
-def _bbox_is_linter_clean(
-    bbox: BBox2D,
-    occupancy: SheetOccupancy,
-    reserved_boxes: Sequence[BBox2D] = (),
-) -> bool:
-    """Return True if ``bbox`` stays in bounds and avoids title block and overlap lints."""
-    if not occupancy.in_bounds(bbox):
-        return False
-    if occupancy.tb_bbox is not None and _bboxes_overlap(bbox, occupancy.tb_bbox, pad=0.5):
-        return False
-    for existing in occupancy.ann_bboxes:
-        ox = max(0.0, min(bbox[2], existing[2]) - max(bbox[0], existing[0]))
-        oy = max(0.0, min(bbox[3], existing[3]) - max(bbox[1], existing[1]))
-        if ox > 3.5 and oy > 2.5:
-            return False
-    for reserved in reserved_boxes:
-        ox = max(0.0, min(bbox[2], reserved[2]) - max(bbox[0], reserved[0]))
-        oy = max(0.0, min(bbox[3], reserved[3]) - max(bbox[1], reserved[1]))
-        if ox > 3.5 and oy > 2.5:
-            return False
-    return True
-
-
-def _peer_target_boxes(
-    target_xy: tuple[float, float],
-    peer_points: Sequence[tuple[float, float]],
-) -> list[BBox2D]:
-    """Build 8x8 mm protection boxes around peer leader targets so earlier leaders don't trap them."""
-    return [
-        (px - 4.0, py - 4.0, px + 4.0, py + 4.0)
-        for px, py in peer_points
-        if math.hypot(px - target_xy[0], py - target_xy[1]) > 0.5
-    ]
-
-
-def _extension_hits_labels(
-    cand_item: PlannedLinearDim,
-    side: str,
-    tier: int,
-    *,
-    orientation: str,
-    view: SheetView,
-    label_bboxes: Sequence[BBox2D],
-) -> bool:
-    """Return True if a bottom horizontal extension line would intersect a fixed view label."""
-    if orientation != "horizontal" or side != "bottom":
-        return False
-    dist = FIRST_DIM_OFFSET_MM + tier * DIM_STACK_STEP_MM
-    y_lo = view.max_y
-    y_hi = view.max_y + dist
-    x_a = min(cand_item.p1_sheet, cand_item.p2_sheet)
-    x_b = max(cand_item.p1_sheet, cand_item.p2_sheet)
-    return any(
-        y_hi >= l_bb[1]
-        and y_lo <= l_bb[3]
-        and ((l_bb[0] - 1.5 <= x_a <= l_bb[2] + 1.5) or (l_bb[0] - 1.5 <= x_b <= l_bb[2] + 1.5))
-        for l_bb in label_bboxes
-    )
-
-
-def _has_extension_crossing(
-    side_records: Sequence[tuple[float, float, float, float, float]],
-    abs_off: float,
-    c_lo: float,
-    c_hi: float,
-    c_mid: float,
-    c_hw: float,
-) -> bool:
-    """Return True if extension lines of ``abs_off`` would bisect an inner tier's dimension text."""
-    for p_lo, p_hi, p_tlo, p_thi, p_off in side_records:
-        if p_off < abs_off - 0.1 and ((p_tlo <= c_lo <= p_thi) or (p_tlo <= c_hi <= p_thi)):
-            return True
-        if p_off > abs_off + 0.1 and (
-            (c_mid - c_hw <= p_lo <= c_mid + c_hw) or (c_mid - c_hw <= p_hi <= c_mid + c_hw)
-        ):
-            return True
-    return False
-
-
-def _place_stacked_linear_dims(
-    planned: list[PlannedLinearDim],
-    occupancy: SheetOccupancy,
-    all_views: list[SheetView],
-    *,
-    sdf: SheetDistanceField | None = None,
-) -> list[LinearDimension]:
-    """Stack planned linear dimensions inner-to-outer (10 mm + 7 mm * k) avoiding collisions."""
-    placed: list[LinearDimension] = []
-
-    # Group by (id(view), orientation)
-    groups: dict[tuple[int, str], list[PlannedLinearDim]] = {}
-    for item in planned:
-        if item.span_mm < 1e-3:
-            continue
-        key = (id(item.view), item.orientation)
-        groups.setdefault(key, []).append(item)
-
-    for (_, orientation), items in groups.items():
-        view = items[0].view
-        # Deduplicate identical spans on the same view & orientation
-        deduped: list[PlannedLinearDim] = []
-        seen_spans: set[tuple[float, float]] = set()
-        for it in items:
-            a, b = min(it.p1_sheet, it.p2_sheet), max(it.p1_sheet, it.p2_sheet)
-            sig = (round(a, 2), round(b, 2))
-            if sig not in seen_spans:
-                seen_spans.add(sig)
-                deduped.append(it)
-
-        # Sort innermost (shortest span) to outermost (overall span)
-        deduped.sort(key=lambda d: d.span_mm)
-
-        side_prefs = _preferred_sides_for_view(view, all_views)[orientation]
-
-        if sdf is not None and len(side_prefs) == 2 and deduped:
-            # Evaluate how many stacked tiers fit cleanly on each side using the SDF
-            # so dense dimension groups naturally gravitate to unobstructed sheet space.
-            n_check = min(len(deduped), MAX_STACK_TIERS)
-            side_scores: list[tuple[int, float]] = []
-            for side in side_prefs:
-                clear_tiers = 0
-                clr_sum = 0.0
-                for tier in range(n_check):
-                    dist = FIRST_DIM_OFFSET_MM + tier * DIM_STACK_STEP_MM
-                    if orientation == "horizontal":
-                        y_ref = view.max_y if side == "bottom" else view.min_y
-                        dim_y = y_ref + (dist if side == "bottom" else -dist)
-                        probe = (view.min_x, dim_y - 3.5, view.max_x, dim_y + 2.0)
-                    else:
-                        x_ref = view.max_x if side == "right" else view.min_x
-                        dim_x = x_ref + (dist if side == "right" else -dist)
-                        probe = (dim_x - 3.5, view.min_y, dim_x + 2.0, view.max_y)
-                    if not occupancy.collides(probe, ignore_view=view):
-                        clr = sdf.box_min_clearance(*probe)
-                        if clr >= 1.0:
-                            clear_tiers += 1
-                            clr_sum += min(clr, 40.0)
-                side_scores.append((clear_tiers, clr_sum))
-            if side_scores[1][0] > side_scores[0][0] or (
-                side_scores[1][0] == side_scores[0][0]
-                and side_scores[1][1] > side_scores[0][1] + 6.0
-            ):
-                side_prefs = [side_prefs[1], side_prefs[0]]
-
-        side_placed: dict[str, list[tuple[float, float, float, float, float]]] = {}
-        view_scale = view.scale if abs(view.scale) > 1e-6 else 1.0
-
-        for it in deduped:
-            sides_to_try = list(side_prefs)
-            if it.preferred_side and it.preferred_side in sides_to_try:
-                sides_to_try.remove(it.preferred_side)
-                sides_to_try.insert(0, it.preferred_side)
-
-            val_str = f"{it.prefix}{format_dimension_value(it.span_mm / view_scale)}"
-            c_lo = min(it.p1_sheet, it.p2_sheet)
-            c_hi = max(it.p1_sheet, it.p2_sheet)
-            c_mid = 0.5 * (c_lo + c_hi)
-            c_hw = max(4.5, 0.5 * len(val_str) * 2.2 + 1.5)
-
-            chosen: tuple[tuple[float, float], tuple[float, float], float] | None = None
-            chosen_side = sides_to_try[0]
-
-            if sdf is None:
-                for strict in (True, False):
-                    for side in sides_to_try:
-                        side_recs = side_placed.get(side, ())
-                        for tier in range(MAX_STACK_TIERS):
-                            start, end, offset, cand_bbox = _dim_tier_candidate(
-                                view, it, orientation, side, tier
-                            )
-                            if occupancy.collides(cand_bbox, ignore_view=view):
-                                continue
-                            if strict and (
-                                _extension_hits_labels(
-                                    it,
-                                    side,
-                                    tier,
-                                    orientation=orientation,
-                                    view=view,
-                                    label_bboxes=occupancy.label_bboxes,
-                                )
-                                or _has_extension_crossing(
-                                    side_recs, abs(offset), c_lo, c_hi, c_mid, c_hw
-                                )
-                            ):
-                                continue
-                            chosen = (start, end, offset)
-                            chosen_side = side
-                            break
-                        if chosen is not None:
-                            break
-                    if chosen is not None:
-                        break
-            else:
-                # SDF-guided tier selection: preserve ISO 129-1 single-side stacking
-                # while checking true 2D SDF clearance against tables, notes, and contours.
-                best_choice: tuple[tuple[float, float], tuple[float, float], float] | None = None
-                best_rank: tuple[int, int, int, int, float] | None = None
-
-                for side_idx, side in enumerate(sides_to_try):
-                    side_recs = side_placed.get(side, ())
-                    found_clean_on_side = False
-                    for tier in range(MAX_STACK_TIERS):
-                        start, end, offset, cand_bbox = _dim_tier_candidate(
-                            view, it, orientation, side, tier
-                        )
-                        if occupancy.collides(cand_bbox, ignore_view=view):
-                            continue
-                        clean_ext = (
-                            0
-                            if (
-                                _extension_hits_labels(
-                                    it,
-                                    side,
-                                    tier,
-                                    orientation=orientation,
-                                    view=view,
-                                    label_bboxes=occupancy.label_bboxes,
-                                )
-                                or _has_extension_crossing(
-                                    side_recs, abs(offset), c_lo, c_hi, c_mid, c_hw
-                                )
-                            )
-                            else 1
-                        )
-                        clr = sdf.box_min_clearance(*cand_bbox)
-                        # ISO 129-1 7 mm stacking leaves 1.5 mm gap between adjacent 5.5 mm
-                        # dim boxes; with 0.5 mm dim padding, adjacent clean tiers have >=0.5 mm.
-                        bucket = 2 if clr >= 0.5 else (1 if clr > 0.0 else 0)
-                        rank = (clean_ext, bucket, -side_idx, -tier, min(clr, 6.0))
-                        if best_rank is None or rank > best_rank:
-                            best_rank = rank
-                            best_choice = (start, end, offset)
-                            chosen_side = side
-                        if clean_ext == 1 and bucket == 2:
-                            found_clean_on_side = True
-                            break
-                    if found_clean_on_side:
-                        break
-                chosen = best_choice
-
-            if chosen is None:
-                start, end, offset, _ = _dim_tier_candidate(
-                    view, it, orientation, sides_to_try[0], 0
-                )
-                chosen = (start, end, offset)
-                chosen_side = sides_to_try[0]
-
-            dim_type = (
-                DimensionType.HORIZONTAL if orientation == "horizontal" else DimensionType.VERTICAL
-            )
-            dim = LinearDimension(
-                start=chosen[0],
-                end=chosen[1],
-                offset=chosen[2],
-                dim_type=dim_type,
-                prefix=it.prefix,
-                tolerance=it.tolerance,
-                nominal=it.span_mm / view_scale,
-                view=view,
-            )
-            occupancy.register(dim)
-            side_placed.setdefault(chosen_side, []).append(
-                (c_lo, c_hi, c_mid - c_hw, c_mid + c_hw, abs(chosen[2]))
-            )
-            if (
-                orientation == "horizontal"
-                and chosen[2] > 0.0
-                and id(view) in occupancy.movable_label_views
-            ):
-                dim_bb = dim.bounding_box_2d()
-                new_bot = max(view.bottom_annotation_y, dim_bb[3] + 2.0)
-                view.bottom_annotation_y = new_bot
-                if view.view_label_pos is not None:
-                    view.view_label_pos = (view.view_label_pos[0], new_bot + 8.0)
-            if sdf is not None:
-                dim_bb = dim.bounding_box_2d()
-                if orientation == "horizontal" and abs(chosen[1][0] - chosen[0][0]) < 12.0:
-                    dim_bb = (dim_bb[0] - 4.0, dim_bb[1], dim_bb[2] + 4.0, dim_bb[3])
-                sdf.mark_occupied_box(dim_bb, pad_mm=0.5)
-            placed.append(dim)
-
-    return placed
-
-
-def _is_linter_clean_leader(
-    target_xy: tuple[float, float],
-    elbow_offset: tuple[float, float],
-    shelf_length: float,
-    occupancy: SheetOccupancy,
-    reserved_target_boxes: Sequence[BBox2D] = (),
-) -> bool:
-    """Return True if a leader note with ``elbow_offset`` produces zero sheet lint warnings."""
-    return _bbox_is_linter_clean(
-        leader_bbox_2d(target_xy, elbow_offset, shelf_length),
-        occupancy,
-        reserved_target_boxes,
-    )
-
-
-def _leader_shelf_bbox(
-    target_xy: tuple[float, float],
-    elbow_offset: tuple[float, float],
-    shelf_length: float,
-    text_height_mm: float = 8.0,
-) -> BBox2D:
-    """Return the visual text-shelf bounding box for a leader note or hole callout."""
-    ex = target_xy[0] + elbow_offset[0]
-    ey = target_xy[1] + elbow_offset[1]
-    sx = ex + (shelf_length if elbow_offset[0] >= 0.0 else -shelf_length)
-    return (min(ex, sx), ey - text_height_mm + 1.5, max(ex, sx), ey + 2.0)
 
 
 def _estimate_hole_callout_shelf(callout_kwargs: dict[str, Any]) -> float:
@@ -634,11 +116,11 @@ def _place_sdf_callout(
         min_dist_mm=12.0,
         max_dist_mm=65.0,
         avoid_leader_crossings=True,
-        validator=lambda off: _is_linter_clean_leader(
+        validator=lambda off: is_linter_clean_leader(
             target_sheet, off, est_shelf, occupancy, reserved_target_boxes
         ),
     )
-    if reserved_target_boxes and not _is_linter_clean_leader(
+    if reserved_target_boxes and not is_linter_clean_leader(
         target_sheet, elbow_offset, est_shelf, occupancy
     ):
         elbow_offset = sdf.find_best_leader_elbow(
@@ -648,7 +130,7 @@ def _place_sdf_callout(
             min_dist_mm=12.0,
             max_dist_mm=65.0,
             avoid_leader_crossings=True,
-            validator=lambda off: _is_linter_clean_leader(target_sheet, off, est_shelf, occupancy),
+            validator=lambda off: is_linter_clean_leader(target_sheet, off, est_shelf, occupancy),
         )
 
     hc = HoleCallout(
@@ -659,7 +141,7 @@ def _place_sdf_callout(
         **callout_kwargs,
     )
     occupancy.register(hc)
-    shelf_box = _leader_shelf_bbox(target_sheet, elbow_offset, est_shelf, text_height_mm=8.0)
+    shelf_box = leader_shelf_bbox(target_sheet, elbow_offset, est_shelf, text_height_mm=8.0)
     sdf.mark_occupied_box(shelf_box, pad_mm=1.5)
     sdf.register_leader_segment(
         target_sheet,
@@ -676,72 +158,16 @@ def _place_collision_free_callout(
     **callout_kwargs: Any,
 ) -> HoleCallout:
     """Place a HoleCallout at the first collision-free outward leader position."""
-    tx, ty = target_sheet
     eff_shelf = max(float(shelf_length), _estimate_hole_callout_shelf(callout_kwargs))
-    # Radial outward direction from view center
-    vx = tx - view.center_x
-    vy = ty - view.center_y
-    v_len = math.hypot(vx, vy)
-    if v_len > 1e-3:
-        ux, uy = vx / v_len, vy / v_len
-    else:
-        ux, uy = 0.707, -0.707
-
-    base_dirs = [
-        (ux, uy),
-        (0.75, -0.65),
-        (-0.75, -0.65),
-        (0.75, 0.65),
-        (-0.75, 0.65),
-        (0.95, -0.35),
-        (-0.95, -0.35),
-        (0.95, 0.35),
-        (-0.95, 0.35),
-    ]
-
-    best_offset: tuple[float, float] | None = None
-    for dist in (18.0, 26.0, 34.0):
-        for dx_u, dy_u in base_dirs:
-            dx = dx_u * dist
-            dy = dy_u * dist
-            ex = tx + dx
-            ey = ty + dy
-            sx = ex + (eff_shelf if dx >= 0 else -eff_shelf)
-            cand_bbox = (
-                min(tx, ex, sx),
-                min(ty, ey) - 4.0,
-                max(tx, ex, sx),
-                max(ty, ey) + 4.0,
-            )
-            # Check strictly outside view geometry first, then allow inside own view if needed
-            if not occupancy.collides(cand_bbox, ignore_view=view, check_own_view_geom=True):
-                best_offset = (dx, dy)
-                break
-        if best_offset is not None:
-            break
-
-    if best_offset is None:
-        for dist in (18.0, 26.0):
-            for dx_u, dy_u in base_dirs:
-                dx = dx_u * dist
-                dy = dy_u * dist
-                ex = tx + dx
-                ey = ty + dy
-                sx = ex + (eff_shelf if dx >= 0 else -eff_shelf)
-                cand_bbox = (
-                    min(tx, ex, sx),
-                    min(ty, ey) - 4.0,
-                    max(tx, ex, sx),
-                    max(ty, ey) + 4.0,
-                )
-                if not occupancy.collides(cand_bbox, ignore_view=view, check_own_view_geom=False):
-                    best_offset = (dx, dy)
-                    break
-            if best_offset is not None:
-                break
-
-    if best_offset is None:
-        best_offset = (20.0, -15.0)
+    best_offset = find_collision_free_leader_offset(
+        view,
+        target_sheet,
+        occupancy,
+        eff_shelf,
+        strict_distances=(18.0, 26.0, 34.0),
+        relaxed_distances=(18.0, 26.0),
+        require_linter_clean=False,
+    )
 
     hc = HoleCallout(
         center=target_sheet,
@@ -844,11 +270,11 @@ def _place_feature_callout(
             min_dist_mm=12.0,
             max_dist_mm=65.0,
             avoid_leader_crossings=True,
-            validator=lambda off: _is_linter_clean_leader(
+            validator=lambda off: is_linter_clean_leader(
                 target_sheet, off, eff_shelf, occupancy, reserved_target_boxes
             ),
         )
-        if reserved_target_boxes and not _is_linter_clean_leader(
+        if reserved_target_boxes and not is_linter_clean_leader(
             target_sheet, elbow_offset, eff_shelf, occupancy
         ):
             elbow_offset = active_sdf.find_best_leader_elbow(
@@ -858,44 +284,21 @@ def _place_feature_callout(
                 min_dist_mm=12.0,
                 max_dist_mm=65.0,
                 avoid_leader_crossings=True,
-                validator=lambda off: _is_linter_clean_leader(
+                validator=lambda off: is_linter_clean_leader(
                     target_sheet, off, eff_shelf, occupancy
                 ),
             )
     else:
-        tx, ty = target_sheet
-        vx = tx - view.center_x
-        vy = ty - view.center_y
-        v_len = math.hypot(vx, vy)
-        ux, uy = (vx / v_len, vy / v_len) if v_len > 1e-3 else (0.707, -0.707)
-        base_dirs = [
-            (ux, uy),
-            (0.75, -0.65),
-            (-0.75, -0.65),
-            (0.75, 0.65),
-            (-0.75, 0.65),
-            (0.95, -0.35),
-            (-0.95, -0.35),
-            (0.95, 0.35),
-            (-0.95, 0.35),
-        ]
-        elbow_offset = (20.0, -15.0)
-        found = False
-        for check_geom in (True, False):
-            for dist in (18.0, 26.0, 34.0):
-                for dx_u, dy_u in base_dirs:
-                    off = (dx_u * dist, dy_u * dist)
-                    cand_bbox = leader_bbox_2d(target_sheet, off, eff_shelf)
-                    if not occupancy.collides(
-                        cand_bbox, ignore_view=view, check_own_view_geom=check_geom
-                    ) and _bbox_is_linter_clean(cand_bbox, occupancy, reserved_target_boxes):
-                        elbow_offset = off
-                        found = True
-                        break
-                if found:
-                    break
-            if found:
-                break
+        elbow_offset = find_collision_free_leader_offset(
+            view,
+            target_sheet,
+            occupancy,
+            eff_shelf,
+            strict_distances=(18.0, 26.0, 34.0),
+            relaxed_distances=(18.0, 26.0, 34.0),
+            require_linter_clean=True,
+            reserved_target_boxes=reserved_target_boxes,
+        )
 
     note = LeaderNote(
         target=target_sheet,
@@ -908,7 +311,7 @@ def _place_feature_callout(
     )
     occupancy.register(note)
     if active_sdf is not None:
-        shelf_box = _leader_shelf_bbox(
+        shelf_box = leader_shelf_bbox(
             target_sheet, note.elbow_offset, eff_shelf, text_height_mm=text_h
         )
         active_sdf.mark_occupied_box(shelf_box, pad_mm=1.5)
@@ -1774,7 +1177,7 @@ def auto_dimension_views(
 
     # Stack and place all linear dimensions FIRST so callouts can route around them!
     created_annotations.extend(
-        _place_stacked_linear_dims(planned_linear, occupancy, all_views, sdf=active_sdf)
+        place_stacked_linear_dims(planned_linear, occupancy, all_views, sdf=active_sdf)
     )
 
     # Now place Bolt Circles & Hole Callouts avoiding all views + stacked dimensions
@@ -1899,7 +1302,7 @@ def auto_dimension_views(
             for idx in hole_order:
                 remaining_indices.discard(idx)
                 v_choice, t_sheet, h_kwargs = pending_holes[idx]
-                peer_boxes = _peer_target_boxes(
+                peer_boxes = peer_target_boxes(
                     t_sheet,
                     [pending_holes[j][1] for j in remaining_indices]
                     + [pt for _, pt, _ in pending_callouts],
@@ -1936,7 +1339,7 @@ def auto_dimension_views(
             for idx in callout_order:
                 remaining_notes.discard(idx)
                 v_choice, t_sheet, note_lines = pending_callouts[idx]
-                peer_boxes = _peer_target_boxes(
+                peer_boxes = peer_target_boxes(
                     t_sheet, [pending_callouts[j][1] for j in remaining_notes]
                 )
                 placed_notes[idx] = _place_feature_callout(
@@ -2100,7 +1503,7 @@ def place_balloons_sdf(
 
     def _is_linter_clean_balloon(center_xy: tuple[float, float]) -> bool:
         bx, by = center_xy
-        return _bbox_is_linter_clean(
+        return bbox_is_linter_clean(
             (bx - radius_mm, by - radius_mm, bx + radius_mm, by + radius_mm), occupancy
         )
 
@@ -2196,7 +1599,7 @@ def place_leaders_sdf(
             else max(18.0, max_chars * (font_size * 0.62) + 4.5)
         )
         text_h = max(8.0, 3.4 * len(lines) + 3.0)
-        peer_boxes = _peer_target_boxes(target_sheet, [resolved[j][0] for j in remaining])
+        peer_boxes = peer_target_boxes(target_sheet, [resolved[j][0] for j in remaining])
 
         def _validate_leader(
             off: tuple[float, float],
@@ -2205,7 +1608,7 @@ def place_leaders_sdf(
             sl: float = eff_shelf,
             pb: list[BBox2D] = peer_boxes,
         ) -> bool:
-            return _is_linter_clean_leader(ts, off, sl, occupancy, pb)
+            return is_linter_clean_leader(ts, off, sl, occupancy, pb)
 
         elbow_offset = active_sdf.find_best_leader_elbow(
             target_sheet,
@@ -2231,7 +1634,7 @@ def place_leaders_sdf(
                 view.annotations.append(note)
 
         occupancy.register(note)
-        shelf_box = _leader_shelf_bbox(target_sheet, elbow_offset, eff_shelf, text_height_mm=text_h)
+        shelf_box = leader_shelf_bbox(target_sheet, elbow_offset, eff_shelf, text_height_mm=text_h)
         active_sdf.mark_occupied_box(shelf_box, pad_mm=1.5)
         active_sdf.register_leader_segment(
             target_sheet,

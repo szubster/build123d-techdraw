@@ -36,7 +36,7 @@ change must look right in both `DARK_BLUEPRINT` and `ISO_WHITE`.
 - Extension lines start with a small gap (~1 mm) from the outline and run ~2 mm past the
   dimension line.
 - First dimension row ≥ 10 mm from the outline, further rows 7 mm apart
-  (`FIRST_DIM_OFFSET_MM`, `DIM_STACK_STEP_MM` in `layout/auto_dimension.py`). Smaller dimensions
+  (`FIRST_DIM_OFFSET_MM`, `DIM_STACK_STEP_MM` in `layout/dim_stacking.py`). Smaller dimensions
   inside, larger outside; dimension lines must not cross each other or extension lines where
   avoidable.
 - Each feature is dimensioned once (no redundant dims); place it in the view that shows the

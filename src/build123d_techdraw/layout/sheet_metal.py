@@ -31,11 +31,11 @@ from build123d_techdraw.core.view import (
     project_flat_pattern_to_view,
     project_shape_to_view,
 )
-from build123d_techdraw.layout.auto_dimension import (
+from build123d_techdraw.layout.dim_stacking import (
     PlannedLinearDim,
-    SheetOccupancy,
-    _place_stacked_linear_dims,
+    place_stacked_linear_dims,
 )
+from build123d_techdraw.layout.occupancy import SheetOccupancy
 from build123d_techdraw.recognizers.sheet_metal import FlatPattern, unfold_sheet_metal
 
 if TYPE_CHECKING:
@@ -244,7 +244,7 @@ def auto_dimension_flat_pattern_view(
             )
         )
 
-    dims: list[LinearDimension] = _place_stacked_linear_dims(planned, occupancy, sheet.views)
+    dims: list[LinearDimension] = place_stacked_linear_dims(planned, occupancy, sheet.views)
     for dim in dims:
         paper_span = (
             abs(dim.end[0] - dim.start[0])

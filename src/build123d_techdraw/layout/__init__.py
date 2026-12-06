@@ -7,12 +7,19 @@ from build123d_techdraw.layout.auto_dimension import (
     place_balloons_sdf,
     place_leaders_sdf,
 )
+from build123d_techdraw.layout.dim_stacking import (
+    DIM_STACK_STEP_MM,
+    FIRST_DIM_OFFSET_MM,
+    PlannedLinearDim,
+    place_stacked_linear_dims,
+)
 from build123d_techdraw.layout.multiview import (
     MultiviewLayout,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
     generate_assembly_bom,
 )
+from build123d_techdraw.layout.occupancy import SheetOccupancy
 from build123d_techdraw.layout.sheet_metal import (
     SheetMetalLayout,
     add_sheet_metal_views,
@@ -25,8 +32,12 @@ from build123d_techdraw.layout.turned import (
 )
 
 __all__ = [
+    "DIM_STACK_STEP_MM",
+    "FIRST_DIM_OFFSET_MM",
     "MultiviewLayout",
+    "PlannedLinearDim",
     "SheetMetalLayout",
+    "SheetOccupancy",
     "TurnedLayout",
     "add_assembly_bom_and_balloons",
     "add_sheet_metal_views",
@@ -40,4 +51,5 @@ __all__ = [
     "generate_assembly_bom",
     "place_balloons_sdf",
     "place_leaders_sdf",
+    "place_stacked_linear_dims",
 ]

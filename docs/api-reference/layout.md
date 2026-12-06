@@ -16,6 +16,17 @@
         - place_balloons_sdf
         - place_leaders_sdf
 
+::: build123d_techdraw.layout.occupancy
+    options:
+      members:
+        - SheetOccupancy
+
+::: build123d_techdraw.layout.dim_stacking
+    options:
+      members:
+        - PlannedLinearDim
+        - place_stacked_linear_dims
+
 ::: build123d_techdraw.layout.sheet_metal
     options:
       members:
