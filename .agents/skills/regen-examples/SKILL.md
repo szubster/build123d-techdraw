@@ -27,7 +27,7 @@ must be *looked at*, not just committed.
    - SVG changes you did *not* expect → treat as a regression until explained.
 3. Render the changed sheets to PNG (defaults to every changed SVG under `examples/output/`):
    ```bash
-   uv run --with playwright python .agents/skills/regen-examples/scripts/render_svg.py --scale 1
+   uv run --with playwright python .agents/skills/regen-examples/scripts/render_svg.py --scale 1   # or --backend matplotlib (without --with playwright) when Chromium is absent
    ```
    To compare with the committed version, render it too:
    ```bash
@@ -48,7 +48,9 @@ Never edit an SVG in `examples/output/` or `docs/assets/examples/` by hand.
 
 ## Renderer notes
 
-`scripts/render_svg.py` needs a Chromium for Playwright (the SVGs use CSS custom properties, so
+`scripts/render_svg.py` prefers Playwright with Chromium (the SVGs use CSS custom properties, so
 simple rasterizers render them wrong). It uses `$CHROMIUM_PATH`, then `/opt/pw-browsers/chromium`
 (Claude Code cloud), then `chromium` on PATH, else Playwright's own download
-(`uvx playwright install chromium` once).
+(`uvx playwright install chromium` once). When Playwright is missing (`uv run python ...`),
+`--backend auto` (default) falls back to `PDFRenderer._render_svg_to_ax`; pass
+`--backend matplotlib` when Chromium is absent or to force the offline Matplotlib backend.
