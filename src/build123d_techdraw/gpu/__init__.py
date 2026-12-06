@@ -14,13 +14,6 @@ from build123d_techdraw.gpu.hlr import (
     project_shape_gpu_hlr,
     resolve_hlr_backend,
 )
-from build123d_techdraw.gpu.mesh import (
-    SampledEdge,
-    SampledEdgeSet,
-    TessellatedMesh,
-    sample_shape_edges,
-    tessellate_shape,
-)
 from build123d_techdraw.gpu.runtime import (
     GPU_ENV_VAR,
     get_gpu_device,
@@ -50,11 +43,8 @@ __all__ = [
     "HLRMode",
     "HLROptions",
     "OrthoCamera",
-    "SampledEdge",
-    "SampledEdgeSet",
     "ShadedRender",
     "SheetDistanceField",
-    "TessellatedMesh",
     "ViewStyle",
     "compute_distance_field_from_mask",
     "compute_ortho_camera",
@@ -70,6 +60,4 @@ __all__ = [
     "render_shaded_view",
     "reset_gpu_cache",
     "resolve_hlr_backend",
-    "sample_shape_edges",
-    "tessellate_shape",
 ]

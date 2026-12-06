@@ -1,6 +1,6 @@
 # GPU Acceleration API
 
-Optional WebGPU (`wgpu`) runtime detection, orthographic projection cameras, B-Rep tessellation, technical-illustration shading, visibility-buffer HLR, and 2D distance-field (SDF) layout.
+Optional WebGPU (`wgpu`) runtime detection, orthographic projection cameras, technical-illustration shading, visibility-buffer HLR, and 2D distance-field (SDF) layout. Pure-CPU OCCT mesh tessellation and edge sampling live in [Core Modules](core.md).
 
 ## Runtime Detection & Device Management
 
@@ -14,17 +14,6 @@ Optional WebGPU (`wgpu`) runtime detection, orthographic projection cameras, B-R
         - get_gpu_device
         - gpu_info
         - reset_gpu_cache
-
-## Tessellation & Edge Sampling
-
-::: build123d_techdraw.gpu.mesh
-    options:
-      members:
-        - TessellatedMesh
-        - SampledEdge
-        - SampledEdgeSet
-        - tessellate_shape
-        - sample_shape_edges
 
 ## Orthographic Camera
 

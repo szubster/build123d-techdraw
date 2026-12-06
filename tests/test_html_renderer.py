@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import base64
+import importlib.resources
 import json
 import re
 import shutil
@@ -298,3 +300,124 @@ def test_interactive_3d_blueprint_example_module(theme: Theme) -> None:
     scene = _extract_scene_json(html_doc)
     assert len(scene["bom_items"]) == 5
     assert len(scene["parts"]) == 9
+
+
+def test_viewer_assets_loaded_via_importlib_resources(tmp_path: Path) -> None:
+    assets = importlib.resources.files("build123d_techdraw.renderers").joinpath("assets")
+    css_text = assets.joinpath("viewer.css").read_text(encoding="utf-8")
+    js_text = assets.joinpath("viewer.js").read_text(encoding="utf-8")
+
+    # Extracted CSS must be valid standalone CSS without Python .format() doubled braces.
+    assert "{{" not in css_text
+    assert "}}" not in css_text
+    assert "var(--td-dark-bg)" in css_text
+    assert "var(--td-white-bg)" in css_text
+    assert "#version 300 es" in js_text
+
+    # Rendered HTML injects :root, :host theme tokens from THEME_COLORS and both assets.
+    sheet = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE)
+    html_doc = render_interactive_html(sheet, theme=Theme.DARK_BLUEPRINT)
+    assert ":root, :host {" in html_doc
+    assert "--td-dark-bg:" in html_doc
+    assert "--td-white-bg:" in html_doc
+    assert css_text in html_doc
+    assert js_text in html_doc
+
+    node_bin = shutil.which("node")
+    if node_bin is not None:
+        js_copy = tmp_path / "viewer.js"
+        js_copy.write_text(js_text, encoding="utf-8")
+        proc = subprocess.run(
+            [node_bin, "--check", str(js_copy)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"Packaged viewer.js syntax check failed:\n{proc.stderr}"
+
+
+def test_html_renderer_mirrored_shape_winding_and_normals() -> None:
+    """Negative-determinant TopLoc_Location reflections must emit outward winding and normals."""
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    base = (bd.Pos(10.0, 5.0, 3.0) * (bd.Box(20.0, 12.0, 8.0) - bd.Cylinder(3.5, 12.0))).solid()
+    assert base is not None and base.wrapped is not None
+    trsf = gp_Trsf()
+    trsf.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)))
+    assert trsf.IsNegative()
+
+    mirrored = bd.Solid(TopoDS.Solid(base.wrapped.Moved(TopLoc_Location(trsf))))
+    sheet = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE)
+    sheet.add_view(mirrored, view_type=ViewType.ISOMETRIC, center=(120.0, 100.0))
+
+    scene = HTMLRenderer.serialize_sheet_scene(sheet, shape=mirrored, linear_deflection=0.05)
+    assert len(scene["parts"]) == 1
+    part = scene["parts"][0]
+
+    positions = _decode_f32(part["positions_b64"]).reshape(-1, 3).astype(np.float64)
+    normals = _decode_f32(part["normals_b64"]).reshape(-1, 3).astype(np.float64)
+    indices = _decode_u32(part["indices_b64"]).reshape(-1, 3)
+    edges = _decode_f32(part["edges_b64"]).reshape(-1, 6)
+
+    p0 = positions[indices[:, 0]]
+    p1 = positions[indices[:, 1]]
+    p2 = positions[indices[:, 2]]
+
+    # Positive signed volume proves outward CCW winding despite trsf.IsNegative().
+    signed_volume = float(np.sum(np.einsum("ij,ij->i", p0, np.cross(p1, p2))) / 6.0)
+    assert signed_volume > 1500.0
+
+    # Vertex normals must agree with outward triangle geometric normals.
+    tri_n = np.cross(p1 - p0, p2 - p0)
+    tri_len = np.linalg.norm(tri_n, axis=1, keepdims=True)
+    valid = tri_len[:, 0] > 1e-8
+    tri_unit = tri_n[valid] / tri_len[valid]
+    avg_vnorm = normals[indices[valid, 0]] + normals[indices[valid, 1]] + normals[indices[valid, 2]]
+    avg_vnorm /= np.linalg.norm(avg_vnorm, axis=1, keepdims=True)
+    dots = np.sum(tri_unit * avg_vnorm, axis=1)
+    assert float(np.min(dots)) > 0.95
+
+    assert edges.shape[0] > 12
+    assert np.all(np.isfinite(edges))
+
+
+def test_html_single_labeled_part_preserves_metadata() -> None:
+    part = bd.Box(30.0, 20.0, 10.0) - bd.Cylinder(radius=4.0, height=20.0)
+    part.label = "Custom Bracket"
+    part.material = "alu_g6061_t6"
+    set_part_info(part, PartInfo(part_no="BRK-042", material_spec="AL 6061-T6"))
+
+    sheet = DrawingSheet(sheet_size=SheetSize.A4_LANDSCAPE)
+    sheet.add_view(part, view_type=ViewType.ISOMETRIC, center=(120.0, 100.0))
+
+    scene = HTMLRenderer.serialize_sheet_scene(sheet, shape=part)
+    assert len(scene["parts"]) == 1
+    p0 = scene["parts"][0]
+    assert p0["name"] == "Custom Bracket"
+    assert p0["part_no"] == "BRK-042"
+    assert p0["material"] == "AL 6061-T6"
+
+
+def test_renderers_html_has_no_gpu_or_ocp_dependency() -> None:
+    html_src = (
+        Path(__file__).resolve().parent.parent
+        / "src"
+        / "build123d_techdraw"
+        / "renderers"
+        / "html.py"
+    ).read_text(encoding="utf-8")
+    tree = ast.parse(html_src)
+    imported_modules: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported_modules.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            imported_modules.append(node.module)
+
+    assert not any(
+        mod == "build123d_techdraw.gpu" or mod.startswith("build123d_techdraw.gpu.")
+        for mod in imported_modules
+    )
+    assert not any(mod == "OCP" or mod.startswith("OCP.") for mod in imported_modules)

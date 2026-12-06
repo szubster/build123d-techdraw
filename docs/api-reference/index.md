@@ -2,7 +2,7 @@
 
 Welcome to the `build123d-techdraw` API Reference.
 
-- [Core Modules](core.md): `DrawingSheet`, `SheetSize`, `SheetView`, `DrawingBooklet`, `TitleBlockInfo`, `SheetTemplate`, `TemplateMode`, `BOMItem`, `RevisionEntry`, `PartInfo`.
+- [Core Modules](core.md): `DrawingSheet`, `SheetSize`, `SheetView`, `DrawingBooklet`, `TitleBlockInfo`, `SheetTemplate`, `TemplateMode`, `BOMItem`, `RevisionEntry`, `PartInfo`, `TessellatedMesh`, `tessellate_shape`, `extract_sharp_crease_edges`, `sample_shape_edges`.
 - [Annotations](annotations.md): `LinearDimension`, `RadialDimension`, `DiameterDimension`, `FeatureControlFrame`, `DatumFeatureSymbol`, `SurfaceFinishSymbol`, `Centerline`, `CenterMark`, `BoltCircle`, `LeaderNote`, `BOMBalloon`, `SectionCuttingLine`.
 - [Layout](layout.md): `add_standard_multiview`, `MultiviewLayout`, `generate_assembly_bom`, `add_assembly_bom_and_balloons`, `auto_dimension_sheet`, `auto_dimension_view`, `place_balloons_sdf`, `place_leaders_sdf`.
 - [Recognizers](recognizers.md): `recognize_features`, `recognize_holes`, `recognize_bolt_circles`, `recognize_pockets`, `recognize_slots`, `recognize_keyways`, `recognize_bosses`, `recognize_ribs`, `recognize_steps`.

@@ -9,6 +9,15 @@ from build123d_techdraw.core.chrome import (
     title_block_bbox,
 )
 from build123d_techdraw.core.directive import SheetDirective
+from build123d_techdraw.core.mesh import (
+    SampledEdge,
+    SampledEdgeSet,
+    TessellatedMesh,
+    extract_leaf_shapes,
+    extract_sharp_crease_edges,
+    sample_shape_edges,
+    tessellate_shape,
+)
 from build123d_techdraw.core.scale import (
     calculate_auto_scale,
     find_closest_iso_scale,
@@ -25,20 +34,27 @@ __all__ = [
     "DrawingBooklet",
     "DrawingSheet",
     "RevisionEntry",
+    "SampledEdge",
+    "SampledEdgeSet",
     "SheetDirective",
     "SheetSize",
     "SheetTemplate",
     "SheetView",
     "TemplateMode",
+    "TessellatedMesh",
     "TitleBlockInfo",
     "ViewType",
     "bom_table_bbox",
     "calculate_auto_scale",
     "chrome_bboxes",
+    "extract_leaf_shapes",
+    "extract_sharp_crease_edges",
     "find_closest_iso_scale",
     "format_iso_ratio",
     "format_iso_scale",
     "notes_bbox",
     "revision_table_bbox",
+    "sample_shape_edges",
+    "tessellate_shape",
     "title_block_bbox",
 ]
