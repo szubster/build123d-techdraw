@@ -3,6 +3,8 @@
 ::: build123d_techdraw.layout.multiview
     options:
       members:
+        - MultiviewOptions
+        - ShadingOptions
         - MultiviewLayout
         - add_standard_multiview
         - generate_assembly_bom

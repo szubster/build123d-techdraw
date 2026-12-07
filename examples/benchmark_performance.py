@@ -25,13 +25,15 @@ from PIL import Image, ImageDraw
 
 from build123d_techdraw import (
     DrawingSheet,
+    MultiviewOptions,
     PDFRenderer,
+    ProjectionOptions,
     SheetSize,
     Theme,
     add_standard_multiview,
 )
+from build123d_techdraw.core.projection_pool import shutdown_projection_pool
 from build123d_techdraw.core.view import _filter_coincident_hidden_edges
-from build123d_techdraw.layout.multiview import shutdown_projection_pool
 
 
 def _brute_force_hidden_dedup(
@@ -102,23 +104,34 @@ def benchmark_hidden_dedup(shape: Shape[Any]) -> None:
 
 def benchmark_multiview(shape: Shape[Any]) -> None:
     print("\n2. Multi-View Projection (Sequential vs Process-Isolated Parallel Pool)")
+    seq_opts = MultiviewOptions(
+        show_hidden=True,
+        auto_centerlines=True,
+        projection=ProjectionOptions(parallel=False),
+    )
+    par_opts = MultiviewOptions(
+        show_hidden=True,
+        auto_centerlines=True,
+        projection=ProjectionOptions(parallel=True),
+    )
+
     t0 = time.perf_counter()
     s_seq = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    add_standard_multiview(s_seq, shape, show_hidden=True, auto_centerlines=True, parallel=False)
+    add_standard_multiview(s_seq, shape, seq_opts)
     t_seq_ms = (time.perf_counter() - t0) * 1000.0
     svg_seq = s_seq.to_svg()
 
     # Cold parallel (includes one-time forkserver/spawn worker boot)
     t1 = time.perf_counter()
     s_cold = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    add_standard_multiview(s_cold, shape, show_hidden=True, auto_centerlines=True, parallel=True)
+    add_standard_multiview(s_cold, shape, par_opts)
     t_cold_ms = (time.perf_counter() - t1) * 1000.0
     assert s_cold.to_svg() == svg_seq
 
     # Warm parallel (reuses persistent worker pool, typical for booklets / multi-sheet runs)
     t2 = time.perf_counter()
     s_warm = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    add_standard_multiview(s_warm, shape, show_hidden=True, auto_centerlines=True, parallel=True)
+    add_standard_multiview(s_warm, shape, par_opts)
     t_warm_ms = (time.perf_counter() - t2) * 1000.0
     assert s_warm.to_svg() == svg_seq
 

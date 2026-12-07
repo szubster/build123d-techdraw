@@ -105,6 +105,7 @@ from build123d_techdraw.builder import (
 from build123d_techdraw.core.booklet import DrawingBooklet
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.part_info import PartInfo, get_part_info, set_part_info
+from build123d_techdraw.core.projection_pool import ProjectionOptions
 from build123d_techdraw.core.scale import (
     calculate_auto_scale,
     find_closest_iso_scale,
@@ -126,6 +127,8 @@ from build123d_techdraw.gpu.shading import ViewStyle
 from build123d_techdraw.layout.linter import LintIssue, run_sheet_lint
 from build123d_techdraw.layout.multiview import (
     MultiviewLayout,
+    MultiviewOptions,
+    ShadingOptions,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
     generate_assembly_bom,
@@ -256,12 +259,14 @@ __all__ = [
     "LintIssue",
     "MaterialRemoval",
     "MultiviewLayout",
+    "MultiviewOptions",
     "OffsetSectionView",
     "OrdinateDimension",
     "OrdinateDimensionGroup",
     "OrdinateDimensionSet",
     "PDFRenderer",
     "PartInfo",
+    "ProjectionOptions",
     "PunchMarker",
     "PunchTable",
     "PunchType",
@@ -292,6 +297,7 @@ __all__ = [
     "SectionCuttingLine",
     "SectionView",
     "SemanticFingerprint",
+    "ShadingOptions",
     "SheetDirective",
     "SheetMetalLayout",
     "SheetSize",

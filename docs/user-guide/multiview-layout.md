@@ -21,7 +21,16 @@ Instead of calculating manual 2D coordinates for each view, `add_standard_multiv
 
 ```python
 import build123d as bd
-from build123d_techdraw import DrawingSheet, SheetSize, ViewType, add_standard_multiview
+from build123d_techdraw import (
+    DrawingSheet,
+    MultiviewOptions,
+    ProjectionOptions,
+    ShadingOptions,
+    SheetSize,
+    ViewStyle,
+    ViewType,
+    add_standard_multiview,
+)
 
 part = bd.Box(120.0, 60.0, 40.0)
 sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
@@ -29,16 +38,22 @@ sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
 layout = add_standard_multiview(
     sheet=sheet,
     shape=part,
-    views=[ViewType.FRONT, ViewType.TOP, ViewType.RIGHT, ViewType.ISOMETRIC],
-    layout="first_angle",  # ISO default; use "third_angle" for ASME / US drawings
-    scale="auto",
-    spacing=25.0,
-    show_hidden=True,
-    auto_dimensions=True,  # Automatically dimensions overall Length, Height, and Depth
+    options=MultiviewOptions(
+        views=[ViewType.FRONT, ViewType.TOP, ViewType.RIGHT, ViewType.ISOMETRIC],
+        layout="first_angle",  # ISO default; use "third_angle" for ASME / US drawings
+        scale="auto",
+        spacing=25.0,
+        show_hidden=True,
+        auto_dimensions=True,  # Automatically dimensions overall Length, Height, and Depth
+        iso_shading=ShadingOptions(style=ViewStyle.WIREFRAME),
+        projection=ProjectionOptions(parallel="auto"),
+    ),
 )
 
 print(f"Chosen scale: {layout.scale_str}")  # e.g. "SCALE 1:2"
 ```
+
+Pass the same immutable `MultiviewOptions` instance to `StandardMultiview(part, options=opts)` in Builder / Algebraic mode for 100% parity.
 
 ---
 

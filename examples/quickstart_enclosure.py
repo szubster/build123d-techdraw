@@ -4,7 +4,13 @@ from pathlib import Path
 
 import build123d as bd
 
-from build123d_techdraw import DrawingSheet, SheetSize, Theme, add_standard_multiview
+from build123d_techdraw import (
+    DrawingSheet,
+    MultiviewOptions,
+    SheetSize,
+    Theme,
+    add_standard_multiview,
+)
 
 
 def generate_quickstart(output_dir: Path) -> None:
@@ -26,8 +32,10 @@ def generate_quickstart(output_dir: Path) -> None:
     _layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        scale="auto",  # Automatically selects standard ISO 5455 scale
-        auto_dimensions=True,  # Adds overall Length, Height, and Depth dimensions
+        options=MultiviewOptions(
+            scale="auto",  # Automatically selects standard ISO 5455 scale
+            auto_dimensions=True,  # Adds overall Length, Height, and Depth dimensions
+        ),
     )
 
     # 4. Export to interactive SVG (dark and white), print-ready vector PDF, and 1:1 DXF

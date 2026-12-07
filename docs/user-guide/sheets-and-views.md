@@ -277,7 +277,13 @@ front += RevisionCloud(120.0, 80.0, 6.0)
 ### Loading SVG, DXF, FreeCAD & AutoCAD Templates
 
 ```python
-from build123d_techdraw import BuildDrawing, SheetTemplate, StandardMultiview, TitleBlock
+from build123d_techdraw import (
+    BuildDrawing,
+    MultiviewOptions,
+    SheetTemplate,
+    StandardMultiview,
+    TitleBlock,
+)
 
 # Auto-dispatches .svg or .dxf by file extension
 tpl = SheetTemplate.from_file(
@@ -295,7 +301,7 @@ with BuildDrawing(template=tpl) as sheet:
         material="AL 7075-T651",
         fields={"ERP_CODE": "104-8821-03"},
     )
-    StandardMultiview(part, scale="auto", auto_dimensions=True)
+    StandardMultiview(part, options=MultiviewOptions(scale="auto", auto_dimensions=True))
 ```
 
 In Algebraic Mode, pass `template=tpl` to `DrawingSheet(template=tpl)`, call `DrawingSheet.from_template(tpl)`, or attach it with `sheet += tpl`. Templates are reusable across multiple sheets and `DrawingBooklet` packages, automatically updating `${SHEET}`, `${SHEET_NO}`, and `${TOTAL_SHEETS}` per page.

@@ -68,3 +68,10 @@
         - tessellate_shape
         - extract_sharp_crease_edges
         - sample_shape_edges
+
+::: build123d_techdraw.core.projection_pool
+    options:
+      members:
+        - ProjectionOptions
+        - project_views_payloads
+        - shutdown_projection_pool

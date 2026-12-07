@@ -29,6 +29,8 @@ from build123d_techdraw.layout.dim_stacking import (
 )
 from build123d_techdraw.layout.multiview import (
     MultiviewLayout,
+    MultiviewOptions,
+    ShadingOptions,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
     generate_assembly_bom,
@@ -52,6 +54,7 @@ __all__ = [
     "DimensionPlan",
     "DimensionPlanScore",
     "MultiviewLayout",
+    "MultiviewOptions",
     "PlannableView",
     "PlannedBoltCircleSpec",
     "PlannedCenterlineSpec",
@@ -60,6 +63,7 @@ __all__ = [
     "PlannedLeaderSpec",
     "PlannedLinearDim",
     "PlannedLinearSpec",
+    "ShadingOptions",
     "SheetMetalLayout",
     "SheetOccupancy",
     "TurnedLayout",

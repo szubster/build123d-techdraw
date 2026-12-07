@@ -12,7 +12,7 @@ from build123d_techdraw.core.scale import (
     format_iso_scale,
 )
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
-from build123d_techdraw.layout.multiview import add_standard_multiview
+from build123d_techdraw.layout.multiview import MultiviewOptions, add_standard_multiview
 
 
 def test_format_iso_scale() -> None:
@@ -41,8 +41,7 @@ def test_multiview_title_block_scale_is_bare_ratio(scale: float, expected: str) 
     add_standard_multiview(
         sheet=sheet,
         shape=bd.Box(40.0, 20.0, 10.0),
-        scale=scale,
-        show_scale_label=True,
+        options=MultiviewOptions(scale=scale, show_scale_label=True),
     )
 
     assert sheet.title_info.scale == expected

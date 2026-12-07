@@ -21,6 +21,7 @@ from build123d_techdraw import (
     IsometricView,
     LeaderNote,
     LinearDimension,
+    MultiviewOptions,
     RadialDimension,
     Revision,
     RightView,
@@ -211,7 +212,7 @@ def test_standard_multiview_builder_mode(bracket_part: bd.Compound) -> None:
     """Test StandardMultiview inside BuildDrawing context."""
     with (
         BuildDrawing(SheetSize.A3_LANDSCAPE) as sheet,
-        StandardMultiview(bracket_part, scale="auto") as mv,
+        StandardMultiview(bracket_part, options=MultiviewOptions(scale="auto")) as mv,
     ):
         assert mv.front is not None
         assert mv.top is not None
@@ -230,7 +231,7 @@ def test_standard_multiview_builder_mode(bracket_part: bd.Compound) -> None:
 def test_standard_multiview_algebraic_mode(bracket_part: bd.Compound) -> None:
     """Test StandardMultiview used algebraically with sheet += mv."""
     sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
-    mv = StandardMultiview(bracket_part, scale="auto")
+    mv = StandardMultiview(bracket_part, options=MultiviewOptions(scale="auto"))
     assert mv.front is not None
 
     d = LinearDimension(bracket_part.edges().filter_by(bd.Axis.X)[0], offset=12.0)
@@ -246,7 +247,7 @@ def test_assembly_bom_both_modes(simple_assembly: bd.Compound) -> None:
     # 1. Builder mode
     with (
         BuildDrawing(SheetSize.A3_LANDSCAPE),
-        StandardMultiview(simple_assembly, scale="auto") as mv,
+        StandardMultiview(simple_assembly, options=MultiviewOptions(scale="auto")) as mv,
     ):
         bom = AssemblyBOM(simple_assembly, target_view=mv.isometric, balloon_distance=20.0)
         assert len(bom.bom_items) == 2
@@ -254,7 +255,7 @@ def test_assembly_bom_both_modes(simple_assembly: bd.Compound) -> None:
 
     # 2. Algebraic mode
     sheet_a = DrawingSheet(SheetSize.A3_LANDSCAPE)
-    mv_a = StandardMultiview(simple_assembly, scale="auto")
+    mv_a = StandardMultiview(simple_assembly, options=MultiviewOptions(scale="auto"))
     bom_a = AssemblyBOM(simple_assembly, target_view=mv_a.isometric, balloon_distance=20.0)
     sheet_a += mv_a
     sheet_a += bom_a

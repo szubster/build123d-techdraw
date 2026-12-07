@@ -52,7 +52,7 @@ sheet.set_title_block(
     drawing_number="BRG-400",
     material="SEE BOM",
 )
-add_standard_multiview(sheet, assembly, scale="auto")
+add_standard_multiview(sheet, assembly)
 
 # Export a single self-contained HTML5 file with live WebGL2 3D viewport
 sheet.export_html(

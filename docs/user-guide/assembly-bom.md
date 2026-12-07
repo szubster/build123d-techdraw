@@ -78,7 +78,7 @@ sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
 sheet.set_title_block(title="BASE ASSEMBLY", drawing_number="ASM-001")
 
 # Create multi-view layout
-layout = add_standard_multiview(sheet, assembly, scale="auto")
+layout = add_standard_multiview(sheet, assembly)
 
 # Auto-place BOM table and radiating balloons on the Isometric view
 bom, balloons = add_assembly_bom_and_balloons(

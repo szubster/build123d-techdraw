@@ -19,6 +19,7 @@ import pytest
 from build123d_techdraw import (
     DrawingSheet,
     HTMLRenderer,
+    MultiviewOptions,
     PartInfo,
     SheetSize,
     Theme,
@@ -153,7 +154,7 @@ def test_html_assembly_bom_metadata_and_explode_vectors() -> None:
     assembly = _make_multi_part_assembly()
     sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
     sheet.set_title_block(title="HOUSING ASSEMBLY", drawing_number="ASM-200")
-    layout = add_standard_multiview(sheet, assembly, scale="auto")
+    layout = add_standard_multiview(sheet, assembly, MultiviewOptions(scale="auto"))
     assert layout.isometric is not None
     add_assembly_bom_and_balloons(sheet, assembly, target_view=layout.isometric)
 
