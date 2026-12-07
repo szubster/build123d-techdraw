@@ -6,6 +6,7 @@ import build123d as bd
 
 from build123d_techdraw import (
     DrawingSheet,
+    MultiviewOptions,
     PartInfo,
     SheetSize,
     Theme,
@@ -47,9 +48,11 @@ def generate_assembly_bom(output_dir: Path) -> None:
     layout = add_standard_multiview(
         sheet,
         assembly,
-        scale="auto",
-        show_hidden=True,
-        auto_centerlines=True,
+        MultiviewOptions(
+            scale="auto",
+            show_hidden=True,
+            auto_centerlines=True,
+        ),
     )
 
     # 3. Automatically tally quantities, populate BOM table, and place radiating balloons

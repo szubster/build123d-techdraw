@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from build123d_techdraw import (
     BuildDrawing,
     GeneralNotes,
+    MultiviewOptions,
     SheetSize,
     StandardMultiview,
     Theme,
@@ -153,11 +154,13 @@ def generate_machined_housing_features(output_dir: Path) -> None:
         )
         StandardMultiview(
             shape=part,
-            scale=1.0,
-            spacing=28.0,
-            show_hidden=True,
-            auto_dimensions=False,
-            auto_centerlines=True,
+            options=MultiviewOptions(
+                scale=1.0,
+                spacing=28.0,
+                show_hidden=True,
+                auto_dimensions=False,
+                auto_centerlines=True,
+            ),
         )
         GeneralNotes(
             [

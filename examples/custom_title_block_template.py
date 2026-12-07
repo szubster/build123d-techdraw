@@ -7,6 +7,7 @@ import build123d as bd
 from build123d_techdraw import (
     BuildDrawing,
     GeneralNotes,
+    MultiviewOptions,
     SheetTemplate,
     StandardMultiview,
     Theme,
@@ -173,10 +174,12 @@ def generate_custom_title_block_template(output_dir: Path) -> None:
         )
         StandardMultiview(
             flange,
-            scale="auto",
-            spacing=24.0,
-            auto_dimensions=True,
-            auto_centerlines=True,
+            options=MultiviewOptions(
+                scale="auto",
+                spacing=24.0,
+                auto_dimensions=True,
+                auto_centerlines=True,
+            ),
         )
 
     issues = run_sheet_lint(sheet)

@@ -82,7 +82,12 @@ pip install "build123d-techdraw[gpu]"
 
 ```python
 import build123d as bd
-from build123d_techdraw import DrawingSheet, SheetSize, add_standard_multiview
+from build123d_techdraw import (
+    DrawingSheet,
+    MultiviewOptions,
+    SheetSize,
+    add_standard_multiview,
+)
 
 # 1. Create a 3D CAD part
 part = bd.Box(100.0, 50.0, 30.0)
@@ -99,8 +104,10 @@ sheet.set_title_block(
 layout = add_standard_multiview(
     sheet=sheet,
     shape=part,
-    scale="auto",
-    auto_dimensions=True,
+    options=MultiviewOptions(
+        scale="auto",
+        auto_dimensions=True,
+    ),
 )
 
 # 4. Export to interactive SVG, multi-page vector PDF, and 1:1 DXF

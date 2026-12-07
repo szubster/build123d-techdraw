@@ -79,7 +79,12 @@ pip install "build123d-techdraw[gpu]"
 
 ```python
 import build123d as bd
-from build123d_techdraw import DrawingSheet, SheetSize, add_standard_multiview
+from build123d_techdraw import (
+    DrawingSheet,
+    MultiviewOptions,
+    SheetSize,
+    add_standard_multiview,
+)
 
 # 1. Model a 3D CAD part
 part = bd.Box(100.0, 50.0, 30.0)
@@ -97,9 +102,11 @@ sheet.set_title_block(
 layout = add_standard_multiview(
     sheet=sheet,
     shape=part,
-    scale="auto",  # Automatically selects standard ISO 5455 scale
-    auto_dimensions=True,  # Adds overall Length, Height, and Depth dimensions
-    # layout="first_angle" is the ISO default; pass "third_angle" for ASME / US drawings
+    options=MultiviewOptions(
+        scale="auto",  # Automatically selects standard ISO 5455 scale
+        auto_dimensions=True,  # Adds overall Length, Height, and Depth dimensions
+        # layout="first_angle" is the ISO default; pass "third_angle" for ASME / US drawings
+    ),
 )
 
 # 4. Export to interactive SVG, print-ready vector PDF, and 1:1 DXF
@@ -232,7 +239,7 @@ assembly = bd.Compound(children=[base, pin1, pin2])
 
 # 2. Create sheet and multi-view layout
 sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-layout = add_standard_multiview(sheet, assembly, scale="auto")
+layout = add_standard_multiview(sheet, assembly)
 
 # 3. Automatically tally quantities, populate BOM table, and place radiating balloons
 bom, balloons = add_assembly_bom_and_balloons(

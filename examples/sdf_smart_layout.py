@@ -15,6 +15,7 @@ import build123d as bd
 
 from build123d_techdraw import (
     DrawingSheet,
+    MultiviewOptions,
     SheetSize,
     Theme,
     add_standard_multiview,
@@ -108,11 +109,13 @@ def generate_sdf_smart_layout(output_dir: Path, *, gpu: bool | None = None) -> N
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        scale=1.0,
-        spacing=34.0,
-        show_hidden=True,
-        auto_dimensions=False,
-        auto_centerlines=True,
+        options=MultiviewOptions(
+            scale=1.0,
+            spacing=34.0,
+            show_hidden=True,
+            auto_dimensions=False,
+            auto_centerlines=True,
+        ),
     )
     assert layout.front is not None
     assert layout.top is not None

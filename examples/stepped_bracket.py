@@ -7,6 +7,7 @@ import build123d as bd
 from build123d_techdraw import (
     DrawingSheet,
     GDTCharacteristic,
+    MultiviewOptions,
     SheetSize,
     Theme,
     add_standard_multiview,
@@ -38,10 +39,12 @@ def generate_stepped_bracket(output_dir: Path) -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        scale="auto",
-        spacing=25.0,
-        show_hidden=True,
-        auto_dimensions=True,
+        options=MultiviewOptions(
+            scale="auto",
+            spacing=25.0,
+            show_hidden=True,
+            auto_dimensions=True,
+        ),
     )
 
     # 4. Annotations & Dimensions

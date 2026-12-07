@@ -287,10 +287,14 @@ def test_builder_multiview_and_update_shape_preserve_shading() -> None:
     mv = td.add_standard_multiview(
         mv_sheet,
         part,
-        views=[ViewType.FRONT, ViewType.ISOMETRIC],
-        iso_style=ViewStyle.BLUEPRINT_SHADED,
-        shading_dpi=120,
-        parallel=False,
+        td.MultiviewOptions(
+            views=[ViewType.FRONT, ViewType.ISOMETRIC],
+            iso_shading=td.ShadingOptions(
+                style=ViewStyle.BLUEPRINT_SHADED,
+                shading_dpi=120,
+            ),
+            projection=td.ProjectionOptions(parallel=False),
+        ),
     )
     assert mv.front is not None and mv.front.style is ViewStyle.WIREFRAME
     assert mv.isometric is not None and mv.isometric.style is ViewStyle.BLUEPRINT_SHADED

@@ -6,7 +6,7 @@ import build123d as bd
 
 from build123d_techdraw.annotations.centerlines import Centerline, CenterMark
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
-from build123d_techdraw.layout.multiview import add_standard_multiview
+from build123d_techdraw.layout.multiview import MultiviewOptions, add_standard_multiview
 from build123d_techdraw.recognizers.features import (
     recognize_bolt_circles,
     recognize_bosses,
@@ -86,7 +86,7 @@ def test_smart_multiview_auto_dimensions() -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        auto_dimensions="smart",
+        options=MultiviewOptions(auto_dimensions="smart"),
     )
     assert layout.top is not None
     # Verify sheet SVG contains dimension/hole annotations
@@ -387,10 +387,12 @@ def test_thru_hole_on_stepped_plate_and_no_corner_fillet_centerlines() -> None:
     mv = add_standard_multiview(
         sheet,
         filleted_bp.part,
-        scale=1.0,
-        show_hidden=True,
-        auto_centerlines=True,
-        auto_dimensions=False,
+        MultiviewOptions(
+            scale=1.0,
+            show_hidden=True,
+            auto_centerlines=True,
+            auto_dimensions=False,
+        ),
     )
     assert mv.top is not None
     assert mv.front is not None

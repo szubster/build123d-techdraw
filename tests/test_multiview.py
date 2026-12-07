@@ -8,8 +8,13 @@ import pytest
 
 from build123d_techdraw import (
     DrawingSheet,
+    MultiviewOptions,
     PartInfo,
+    ProjectionOptions,
+    ShadingOptions,
     SheetSize,
+    StandardMultiview,
+    ViewStyle,
     ViewType,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
@@ -29,10 +34,12 @@ def test_standard_multiview_auto_scale_third_angle() -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        layout="third_angle",
-        scale="auto",
-        spacing=20.0,
-        show_hidden=True,
+        options=MultiviewOptions(
+            layout="third_angle",
+            scale="auto",
+            spacing=20.0,
+            show_hidden=True,
+        ),
     )
     assert sheet.title_info.third_angle is True
 
@@ -67,9 +74,11 @@ def test_standard_multiview_first_angle_and_auto_dims() -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        layout="first_angle",
-        scale=1.0,
-        auto_dimensions=True,
+        options=MultiviewOptions(
+            layout="first_angle",
+            scale=1.0,
+            auto_dimensions=True,
+        ),
     )
 
     assert layout.front is not None
@@ -94,7 +103,11 @@ def test_standard_multiview_defaults_to_iso_first_angle() -> None:
     sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
     sheet.title_info.third_angle = True  # must be overwritten to match the layout
 
-    layout = add_standard_multiview(sheet=sheet, shape=part, scale="auto", spacing=20.0)
+    layout = add_standard_multiview(
+        sheet=sheet,
+        shape=part,
+        options=MultiviewOptions(scale="auto", spacing=20.0),
+    )
 
     front, top, right, iso = layout.front, layout.top, layout.right, layout.isometric
     assert front is not None and top is not None and right is not None and iso is not None
@@ -118,7 +131,9 @@ def test_standard_multiview_left_view_placement() -> None:
     for method, left_is_right_of_front in (("first_angle", True), ("third_angle", False)):
         sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
         layout = add_standard_multiview(
-            sheet=sheet, shape=part, views=views, layout=method, scale=1.0
+            sheet=sheet,
+            shape=part,
+            options=MultiviewOptions(views=views, layout=method, scale=1.0),
         )
         assert layout.front is not None and layout.left is not None
         assert layout.right is not None
@@ -132,7 +147,11 @@ def test_standard_multiview_rejects_unknown_layout() -> None:
 
     sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
     with pytest.raises(ValueError, match="first_angle"):
-        add_standard_multiview(sheet=sheet, shape=bd.Box(10, 10, 10), layout="second_angle")
+        add_standard_multiview(
+            sheet=sheet,
+            shape=bd.Box(10, 10, 10),
+            options=MultiviewOptions(layout="second_angle"),
+        )
 
 
 def test_multiview_custom_views_subset() -> None:
@@ -142,8 +161,7 @@ def test_multiview_custom_views_subset() -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        views=[ViewType.FRONT, ViewType.TOP],
-        scale=0.5,
+        options=MultiviewOptions(views=[ViewType.FRONT, ViewType.TOP], scale=0.5),
     )
 
     assert layout.front is not None
@@ -176,7 +194,11 @@ def test_assembly_bom_generation_and_balloons() -> None:
 
     # Add assembly to sheet with multiview and balloons
     sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    layout = add_standard_multiview(sheet=sheet, shape=assembly, scale="auto")
+    layout = add_standard_multiview(
+        sheet=sheet,
+        shape=assembly,
+        options=MultiviewOptions(scale="auto"),
+    )
     assert layout.isometric is not None
 
     bom_res, balloons = add_assembly_bom_and_balloons(
@@ -206,9 +228,11 @@ def test_auto_centerlines_and_exact_dimensions() -> None:
     _layout = add_standard_multiview(
         sheet=sheet,
         shape=assy,
-        scale="auto",
-        auto_dimensions=True,
-        auto_centerlines=True,
+        options=MultiviewOptions(
+            scale="auto",
+            auto_dimensions=True,
+            auto_centerlines=True,
+        ),
     )
 
     svg = sheet.to_svg()
@@ -249,7 +273,9 @@ def test_multiview_auto_scale_views_inside_frame(
     """Every view (with its dimensions and label) stays inside the frame and off the title block."""
     sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
     layout = add_standard_multiview(
-        sheet=sheet, shape=make_shape(), layout=layout_name, auto_dimensions=auto_dims
+        sheet=sheet,
+        shape=make_shape(),
+        options=MultiviewOptions(layout=layout_name, auto_dimensions=auto_dims),
     )
     info = sheet.inspect_layout()
     fx0, fy0, fx1, fy1 = info["drawable_bounds"]
@@ -370,3 +396,36 @@ def test_assembly_bom_balloons_outside_silhouette_distinct_targets_and_no_crossi
             )
 
     assert run_sheet_lint(sheet) == []
+
+
+def test_multiview_options_defaults_immutability_and_builder_parity() -> None:
+    """MultiviewOptions, ShadingOptions, and ProjectionOptions are frozen, validated, and shared."""
+    opts = MultiviewOptions()
+    assert opts.layout == "first_angle"
+    assert opts.scale == "auto"
+    assert opts.iso_shading == ShadingOptions(style=ViewStyle.WIREFRAME, shading_dpi=300)
+    assert opts.projection == ProjectionOptions(parallel="auto", max_workers=None)
+
+    with pytest.raises(AttributeError):
+        opts.scale = 0.5  # type: ignore[misc]
+
+    with pytest.raises(ValueError, match="first_angle"):
+        MultiviewOptions(layout="unknown")
+
+    part = bd.Box(70.0, 40.0, 20.0)
+    shared = MultiviewOptions(
+        views=(ViewType.FRONT, ViewType.TOP, ViewType.RIGHT),
+        layout="third_angle",
+        scale=1.0,
+        spacing=22.0,
+        show_hidden=True,
+        auto_centerlines=True,
+        projection=ProjectionOptions(parallel=False),
+    )
+    s_func = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(s_func, part, shared)
+
+    s_builder = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    StandardMultiview(part, sheet=s_builder, options=shared)
+
+    assert s_func.to_svg() == s_builder.to_svg()

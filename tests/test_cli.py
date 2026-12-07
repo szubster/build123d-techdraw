@@ -247,13 +247,13 @@ def test_generate_from_existing_sheet_and_booklet(tmp_path: Path) -> None:
     booklet_script = tmp_path / "pkg_booklet.py"
     booklet_script.write_text(
         "import build123d as bd\n"
-        "from build123d_techdraw import DrawingBooklet, DrawingSheet, SheetSize, add_standard_multiview\n"
+        "from build123d_techdraw import DrawingBooklet, DrawingSheet, MultiviewOptions, SheetSize, add_standard_multiview\n"
         "s1 = DrawingSheet(SheetSize.A4_LANDSCAPE)\n"
         "s1.set_title_block(title='PAGE ONE', drawing_number='PKG-01')\n"
-        "add_standard_multiview(s1, bd.Box(30.0, 20.0, 10.0), views=[])\n"
+        "add_standard_multiview(s1, bd.Box(30.0, 20.0, 10.0), MultiviewOptions(views=[]))\n"
         "s2 = DrawingSheet(SheetSize.A4_LANDSCAPE)\n"
         "s2.set_title_block(title='PAGE TWO', drawing_number='PKG-02')\n"
-        "add_standard_multiview(s2, bd.Box(40.0, 20.0, 10.0), views=[])\n"
+        "add_standard_multiview(s2, bd.Box(40.0, 20.0, 10.0), MultiviewOptions(views=[]))\n"
         "booklet = DrawingBooklet(title='TEST PACKAGE', sheets=[s1, s2])\n",
         encoding="utf-8",
     )

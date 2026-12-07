@@ -220,7 +220,7 @@ PunchTable(fp, position=(318.0, 160.0), grouped=True, sheet=sheet)
 - **Stiffening Ribs** (`recognize_ribs`) — triangular `gusset` ribs, `rectangular` flange ribs, and interior pocket `web` ribs, with automatic `quantity` grouping for radial/periodic patterns.
 - **Planar Steps** (`recognize_steps`) — interior shoulders (`exclude_features=True` by default omits faces already claimed by pockets, slots, keyways, bosses, and ribs).
 
-When you enable `auto_dimensions=True` on `StandardMultiview` / `add_standard_multiview` or call `layout.auto_dimension()` / `auto_dimension_sheet(..., use_sdf=True)`, each recognized feature is assigned once to its canonical ISO orthographic view (width/length/height stacked per ISO 129-1, slot centerlines on plan views, and non-overlapping `LeaderNote` / `HoleCallout` annotations).
+When you enable `MultiviewOptions(auto_dimensions=True)` on `StandardMultiview` / `add_standard_multiview` or call `layout.auto_dimension()` / `auto_dimension_sheet(..., use_sdf=True)`, each recognized feature is assigned once to its canonical ISO orthographic view (width/length/height stacked per ISO 129-1, slot centerlines on plan views, and non-overlapping `LeaderNote` / `HoleCallout` annotations).
 
 ```python
 from build123d_techdraw import recognize_features

@@ -84,15 +84,17 @@ sheet.set_title_block(
 Use `add_standard_multiview` to layout Front, Top, Right, and Isometric views automatically:
 
 ```python
-from build123d_techdraw import add_standard_multiview
+from build123d_techdraw import MultiviewOptions, add_standard_multiview
 
 layout = add_standard_multiview(
     sheet=sheet,
     shape=part,
-    scale="auto",  # Automatically selects the best ISO 5455 scale (e.g. 1:1, 1:2)
-    spacing=25.0,  # 25 mm gap between views
-    show_hidden=True,  # Dashed lines for hidden features
-    auto_dimensions=True,  # Envelope dimensions
+    options=MultiviewOptions(
+        scale="auto",  # Automatically selects the best ISO 5455 scale (e.g. 1:1, 1:2)
+        spacing=25.0,  # 25 mm gap between views
+        show_hidden=True,  # Dashed lines for hidden features
+        auto_dimensions=True,  # Envelope dimensions
+    ),
 )
 ```
 

@@ -15,6 +15,7 @@ from build123d_techdraw import (
     DrawingBooklet,
     DrawingSheet,
     FrontView,
+    MultiviewOptions,
     SheetSize,
     SheetTemplate,
     StandardMultiview,
@@ -371,7 +372,11 @@ def test_booklet_pagination_and_multiview_lint_and_exports(tmp_path: Path) -> No
 
     s1 = DrawingSheet.from_template(tpl)
     s1.set_title_block(title="PART ONE", drawing_no="BK-01", material="AL 6061")
-    mv = StandardMultiview(box, sheet=s1, auto_dimensions=True, auto_centerlines=True)
+    mv = StandardMultiview(
+        box,
+        sheet=s1,
+        options=MultiviewOptions(auto_dimensions=True, auto_centerlines=True),
+    )
     assert mv.front is not None
 
     s2 = DrawingSheet.from_template(tpl)

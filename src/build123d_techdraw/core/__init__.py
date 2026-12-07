@@ -18,6 +18,11 @@ from build123d_techdraw.core.mesh import (
     sample_shape_edges,
     tessellate_shape,
 )
+from build123d_techdraw.core.projection_pool import (
+    ProjectionOptions,
+    project_views_payloads,
+    shutdown_projection_pool,
+)
 from build123d_techdraw.core.scale import (
     calculate_auto_scale,
     find_closest_iso_scale,
@@ -33,6 +38,7 @@ __all__ = [
     "BOMItem",
     "DrawingBooklet",
     "DrawingSheet",
+    "ProjectionOptions",
     "RevisionEntry",
     "SampledEdge",
     "SampledEdgeSet",
@@ -53,8 +59,10 @@ __all__ = [
     "format_iso_ratio",
     "format_iso_scale",
     "notes_bbox",
+    "project_views_payloads",
     "revision_table_bbox",
     "sample_shape_edges",
+    "shutdown_projection_pool",
     "tessellate_shape",
     "title_block_bbox",
 ]

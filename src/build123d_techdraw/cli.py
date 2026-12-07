@@ -19,6 +19,7 @@ from build123d_techdraw.core.view import ViewType
 from build123d_techdraw.layout.multiview import (
     FIRST_ANGLE,
     THIRD_ANGLE,
+    MultiviewOptions,
     add_standard_multiview,
 )
 from build123d_techdraw.renderers.theme import Theme
@@ -323,12 +324,14 @@ def build_sheet_from_shape(
     add_standard_multiview(
         sheet=sheet,
         shape=shape,
-        views=list(_DEFAULT_VIEWS if views is None else views),
-        layout=layout,
-        scale=scale,
-        show_hidden=show_hidden,
-        auto_dimensions=auto_dimensions,
-        auto_centerlines=auto_centerlines,
+        options=MultiviewOptions(
+            views=list(_DEFAULT_VIEWS if views is None else views),
+            layout=layout,
+            scale=scale,
+            show_hidden=show_hidden,
+            auto_dimensions=auto_dimensions,
+            auto_centerlines=auto_centerlines,
+        ),
     )
     return sheet
 

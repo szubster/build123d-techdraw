@@ -8,6 +8,7 @@ from build123d_techdraw import (
     BuildDrawing,
     DrawingSheet,
     FrontView,
+    MultiviewOptions,
     SheetSize,
     StandardMultiview,
     ViewType,
@@ -65,9 +66,11 @@ def test_iso_stacking_10mm_7mm_and_inner_to_outer() -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        scale=1.0,
-        show_labels=False,
-        auto_dimensions=True,
+        options=MultiviewOptions(
+            scale=1.0,
+            show_labels=False,
+            auto_dimensions=True,
+        ),
     )
 
     assert layout.front is not None
@@ -95,10 +98,12 @@ def test_iso_stacking_10mm_7mm_and_inner_to_outer() -> None:
     layout_lbl = add_standard_multiview(
         sheet=sheet_lbl,
         shape=part,
-        layout="third_angle",
-        scale=1.0,
-        show_labels=True,
-        auto_dimensions=True,
+        options=MultiviewOptions(
+            layout="third_angle",
+            scale=1.0,
+            show_labels=True,
+            auto_dimensions=True,
+        ),
     )
     assert layout_lbl.front is not None
     lbl_offsets = sorted(
@@ -120,8 +125,10 @@ def test_canonical_view_deduplication_and_zero_lint_overlaps() -> None:
     layout = add_standard_multiview(
         sheet=sheet,
         shape=part,
-        scale=1.0,
-        auto_dimensions=True,
+        options=MultiviewOptions(
+            scale=1.0,
+            auto_dimensions=True,
+        ),
     )
 
     # Hole callouts should appear ONLY on Top view (circular view for Z-axis holes)
@@ -155,7 +162,7 @@ def test_builder_mode_and_single_view_parity() -> None:
     part = _make_stepped_part_with_holes()
 
     with BuildDrawing(sheet_size=SheetSize.A3_LANDSCAPE) as s:
-        mv = StandardMultiview(part, scale=1.0, auto_dimensions=True)
+        mv = StandardMultiview(part, options=MultiviewOptions(scale=1.0, auto_dimensions=True))
 
     assert mv.front is not None
     assert len(s.annotations) >= 6
@@ -230,11 +237,13 @@ def test_auto_dimension_non_cylindrical_builder_algebraic_and_sdf_parity() -> No
     with BuildDrawing(sheet_size=SheetSize.A3_LANDSCAPE) as s_builder:
         mv_b = StandardMultiview(
             part,
-            scale=0.8,
-            spacing=30.0,
-            show_hidden=True,
-            auto_dimensions=True,
-            infer_threads=False,
+            options=MultiviewOptions(
+                scale=0.8,
+                spacing=30.0,
+                show_hidden=True,
+                auto_dimensions=True,
+                infer_threads=False,
+            ),
         )
     assert mv_b.top is not None
     b_notes = [a for a in s_builder.annotations if isinstance(a, LeaderNote)]
@@ -254,11 +263,13 @@ def test_auto_dimension_non_cylindrical_builder_algebraic_and_sdf_parity() -> No
     mv_a = add_standard_multiview(
         s_alg,
         part,
-        scale=0.8,
-        spacing=30.0,
-        show_hidden=True,
-        auto_dimensions=False,
-        auto_centerlines=True,
+        MultiviewOptions(
+            scale=0.8,
+            spacing=30.0,
+            show_hidden=True,
+            auto_dimensions=False,
+            auto_centerlines=True,
+        ),
     )
     created = mv_a.auto_dimension(infer_threads=False, use_sdf=True, gpu=False)
     assert len(created) > 0
@@ -292,7 +303,15 @@ def test_auto_dimension_non_cylindrical_builder_algebraic_and_sdf_parity() -> No
 
     # 4. auto_dimension_sheet parity on Builder sheet
     with BuildDrawing(sheet_size=SheetSize.A3_LANDSCAPE) as s_sheet:
-        StandardMultiview(part, scale=0.8, spacing=30.0, show_hidden=True, auto_dimensions=False)
+        StandardMultiview(
+            part,
+            options=MultiviewOptions(
+                scale=0.8,
+                spacing=30.0,
+                show_hidden=True,
+                auto_dimensions=False,
+            ),
+        )
     anns_sheet = auto_dimension_sheet(s_sheet, part, use_sdf=True, gpu=False)
     assert len(anns_sheet) >= 10
     assert run_sheet_lint(s_sheet) == []
@@ -318,10 +337,12 @@ def test_view_label_shifts_below_dims_respects_bom_and_no_redundant_boss_height(
     mv = add_standard_multiview(
         sheet,
         bp.part,
-        scale=0.5,
-        spacing=28.0,
-        show_labels=True,
-        auto_dimensions=True,
+        MultiviewOptions(
+            scale=0.5,
+            spacing=28.0,
+            show_labels=True,
+            auto_dimensions=True,
+        ),
     )
     assert mv.front is not None
     dims = [a for a in sheet.annotations if isinstance(a, LinearDimension)]

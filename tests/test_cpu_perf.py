@@ -25,14 +25,21 @@ from PIL import Image, ImageDraw
 from build123d_techdraw import (
     BuildDrawing,
     DrawingSheet,
+    MultiviewOptions,
     PDFRenderer,
+    ProjectionOptions,
     SheetSize,
     StandardMultiview,
     Theme,
     add_standard_multiview,
 )
-from build123d_techdraw.core.view import _filter_coincident_hidden_edges
-from build123d_techdraw.layout.multiview import shutdown_projection_pool
+from build123d_techdraw.core.projection_pool import (
+    _serialize_shape_brep,
+    _should_project_in_parallel,
+    project_views_payloads,
+    shutdown_projection_pool,
+)
+from build123d_techdraw.core.view import ViewType, _filter_coincident_hidden_edges
 from build123d_techdraw.renderers.theme import THEME_COLORS
 from build123d_techdraw.testing import extract_pdf_streams
 
@@ -191,23 +198,26 @@ def test_parallel_multiview_byte_identical_svg_and_order(layout_name: str) -> No
     mv_seq = add_standard_multiview(
         sheet_seq,
         part,
-        layout=layout_name,
-        scale="auto",
-        show_hidden=True,
-        auto_centerlines=True,
-        parallel=False,
+        MultiviewOptions(
+            layout=layout_name,
+            scale="auto",
+            show_hidden=True,
+            auto_centerlines=True,
+            projection=ProjectionOptions(parallel=False),
+        ),
     )
 
     sheet_par = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
     mv_par = add_standard_multiview(
         sheet_par,
         part,
-        layout=layout_name,
-        scale="auto",
-        show_hidden=True,
-        auto_centerlines=True,
-        parallel=True,
-        max_workers=4,
+        MultiviewOptions(
+            layout=layout_name,
+            scale="auto",
+            show_hidden=True,
+            auto_centerlines=True,
+            projection=ProjectionOptions(parallel=True, max_workers=4),
+        ),
     )
 
     assert [v.view_type for v in sheet_par.views] == [v.view_type for v in sheet_seq.views]
@@ -230,18 +240,28 @@ def test_parallel_multiview_stress_and_pool_lifecycle() -> None:
     """Repeated parallel projections across complex shapes stay deterministic and crash-free."""
     part = _make_medium_ribbed_plate()
     ref_sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    add_standard_multiview(ref_sheet, part, show_hidden=True, parallel=False)
+    add_standard_multiview(
+        ref_sheet,
+        part,
+        MultiviewOptions(show_hidden=True, projection=ProjectionOptions(parallel=False)),
+    )
     ref_svg = ref_sheet.to_svg()
 
     # Stress-test 6 consecutive parallel runs on the warm process-isolated pool
+    par4_opts = MultiviewOptions(
+        show_hidden=True, projection=ProjectionOptions(parallel=True, max_workers=4)
+    )
     for _ in range(6):
         s = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-        add_standard_multiview(s, part, show_hidden=True, parallel=True, max_workers=4)
+        add_standard_multiview(s, part, par4_opts)
         assert s.to_svg() == ref_svg
 
     # Verify StandardMultiview builder mode forwards parallel=True cleanly
+    par2_opts = MultiviewOptions(
+        show_hidden=True, projection=ProjectionOptions(parallel=True, max_workers=2)
+    )
     with BuildDrawing(sheet_size=SheetSize.A3_LANDSCAPE) as bs:
-        StandardMultiview(part, show_hidden=True, parallel=True, max_workers=2)
+        StandardMultiview(part, options=par2_opts)
     assert bs.to_svg() == ref_svg
 
     # Invalid parallel mode raises ValueError
@@ -249,13 +269,15 @@ def test_parallel_multiview_stress_and_pool_lifecycle() -> None:
         add_standard_multiview(
             DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE),
             part,
-            parallel="invalid",  # type: ignore[arg-type]
+            MultiviewOptions(
+                projection=ProjectionOptions(parallel="invalid"),  # type: ignore[arg-type]
+            ),
         )
 
     # Clean pool shutdown and transparent restart
     shutdown_projection_pool()
     s_after = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    add_standard_multiview(s_after, part, show_hidden=True, parallel=True, max_workers=2)
+    add_standard_multiview(s_after, part, par2_opts)
     assert s_after.to_svg() == ref_svg
     shutdown_projection_pool()
 
@@ -275,8 +297,43 @@ def test_auto_centerlines_reuses_projected_circles_without_duplicate_drawing(
 
     part = bd.Box(60.0, 40.0, 15.0) - bd.Cylinder(radius=8.0, height=30.0)
     sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-    add_standard_multiview(sheet, part, auto_centerlines=True, parallel=False)
+    add_standard_multiview(
+        sheet,
+        part,
+        MultiviewOptions(auto_centerlines=True, projection=ProjectionOptions(parallel=False)),
+    )
     assert 'class="centermark"' in sheet.to_svg()
+
+
+def test_projection_pool_direct_api_and_options_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify core.projection_pool options validation, env toggles, and direct payload parity."""
+    with pytest.raises(ValueError, match="parallel"):
+        ProjectionOptions(parallel="bogus")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="max_workers"):
+        ProjectionOptions(max_workers=0)
+
+    box = bd.Box(40.0, 30.0, 20.0)
+    assert _serialize_shape_brep("not-a-shape") is None
+    raw_brep = _serialize_shape_brep(box)
+    assert raw_brep is not None and len(raw_brep) > 0
+
+    monkeypatch.setenv("BUILD123D_TECHDRAW_PARALLEL", "1")
+    assert _should_project_in_parallel(box, 2, "auto") is True
+    monkeypatch.setenv("BUILD123D_TECHDRAW_PARALLEL", "0")
+    assert _should_project_in_parallel(box, 2, "auto") is False
+    monkeypatch.delenv("BUILD123D_TECHDRAW_PARALLEL", raising=False)
+    assert _should_project_in_parallel(box, 1, True) is False
+    assert _should_project_in_parallel("not-a-shape", 2, "auto") is False
+
+    specs = [(ViewType.FRONT, True), (ViewType.TOP, False)]
+    seq = project_views_payloads(box, specs, options=ProjectionOptions(parallel=False))
+    par = project_views_payloads(
+        box, specs, options=ProjectionOptions(parallel=True, max_workers=2)
+    )
+    assert seq == par
+    shutdown_projection_pool()
 
 
 # ---------------------------------------------------------------------------

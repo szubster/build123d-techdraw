@@ -33,9 +33,10 @@ from build123d_techdraw.core.view import (
     project_shape_to_view,
 )
 from build123d_techdraw.gpu.hlr import HLRMode
-from build123d_techdraw.gpu.shading import PartColors, ShadingKwargs, ViewStyle
+from build123d_techdraw.gpu.shading import ShadingKwargs
 from build123d_techdraw.layout.multiview import (
     MultiviewLayout,
+    MultiviewOptions,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
 )
@@ -934,26 +935,7 @@ class StandardMultiview(MultiviewLayout):
         cls,
         shape: bd.Solid | bd.Compound | Any,
         sheet: DrawingSheet | None = None,
-        views: list[ViewType] | None = None,
-        layout: str = "first_angle",
-        scale: float | str = "auto",
-        spacing: float = 25.0,
-        center: tuple[float, float] | None = None,
-        show_hidden: bool = False,
-        show_labels: bool = True,
-        show_scale_label: bool = False,
-        auto_dimensions: bool | str = False,
-        infer_threads: bool = False,
-        auto_centerlines: bool = False,
-        enforce_iso_scale: bool = True,
-        parallel: bool | Literal["auto"] = "auto",
-        max_workers: int | None = None,
-        iso_style: ViewStyle | str = ViewStyle.WIREFRAME,
-        shading_dpi: int = 300,
-        color_by_part: bool = False,
-        part_colors: PartColors | None = None,
-        ssao: bool = True,
-        gpu: bool | None = None,
+        options: MultiviewOptions | None = None,
     ) -> StandardMultiview:
         target_sheet = sheet or CURRENT_SHEET.get()
         created_detached = False
@@ -964,26 +946,7 @@ class StandardMultiview(MultiviewLayout):
         mv = add_standard_multiview(
             sheet=target_sheet,
             shape=shape,
-            views=views,
-            layout=layout,
-            scale=scale,
-            spacing=spacing,
-            center=center,
-            show_hidden=show_hidden,
-            show_labels=show_labels,
-            show_scale_label=show_scale_label,
-            auto_dimensions=auto_dimensions,
-            infer_threads=infer_threads,
-            auto_centerlines=auto_centerlines,
-            enforce_iso_scale=enforce_iso_scale,
-            parallel=parallel,
-            max_workers=max_workers,
-            iso_style=iso_style,
-            shading_dpi=shading_dpi,
-            color_by_part=color_by_part,
-            part_colors=part_colors,
-            ssao=ssao,
-            gpu=gpu,
+            options=options,
         )
         mv.__class__ = cls
         if created_detached:

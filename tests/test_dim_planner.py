@@ -9,6 +9,7 @@ import build123d as bd
 
 from build123d_techdraw import (
     DrawingSheet,
+    MultiviewOptions,
     SheetSize,
     ViewType,
     add_standard_multiview,
@@ -119,9 +120,11 @@ def test_plannable_view_protocol_and_non_mutation() -> None:
     mv = add_standard_multiview(
         sheet,
         part,
-        scale=1.0,
-        show_labels=True,
-        auto_dimensions=False,
+        MultiviewOptions(
+            scale=1.0,
+            show_labels=True,
+            auto_dimensions=False,
+        ),
     )
     assert mv.front is not None
     assert isinstance(mv.front, PlannableView)
@@ -416,19 +419,16 @@ def test_apply_dimension_plan_matches_auto_dimension_views_exact_svg() -> None:
     h2 = bd.Pos(22.0, -14.0, 0.0) * bd.Cylinder(radius=5.0, height=40.0)
     part = base + step - h1 - h2
 
+    opts = MultiviewOptions(scale=1.0, show_hidden=True, auto_dimensions=False)
     for use_sdf in (False, True):
         s_direct = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-        mv_direct = add_standard_multiview(
-            s_direct, part, scale=1.0, show_hidden=True, auto_dimensions=False
-        )
+        mv_direct = add_standard_multiview(s_direct, part, opts)
         anns_direct = auto_dimension_views(
             s_direct, part, mv_direct.views, use_sdf=use_sdf, gpu=False
         )
 
         s_planned = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
-        mv_planned = add_standard_multiview(
-            s_planned, part, scale=1.0, show_hidden=True, auto_dimensions=False
-        )
+        mv_planned = add_standard_multiview(s_planned, part, opts)
         plan = plan_dimensions(part, mv_planned.views)
         anns_planned = apply_dimension_plan(
             s_planned, plan, mv_planned.views, use_sdf=use_sdf, gpu=False
