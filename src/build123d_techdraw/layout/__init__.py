@@ -1,11 +1,25 @@
 """Layout module providing automated multi-view generation and BOM callouts."""
 
 from build123d_techdraw.layout.auto_dimension import (
+    apply_dimension_plan,
     auto_dimension_sheet,
     auto_dimension_view,
     auto_dimension_views,
     place_balloons_sdf,
     place_leaders_sdf,
+)
+from build123d_techdraw.layout.dim_planner import (
+    ORTHOGRAPHIC_VIEW_TYPES,
+    DimensionPlan,
+    DimensionPlanScore,
+    PlannableView,
+    PlannedBoltCircleSpec,
+    PlannedCenterlineSpec,
+    PlannedHoleCalloutSpec,
+    PlannedHoleCandidate,
+    PlannedLeaderSpec,
+    PlannedLinearSpec,
+    plan_dimensions,
 )
 from build123d_techdraw.layout.dim_stacking import (
     DIM_STACK_STEP_MM,
@@ -34,8 +48,18 @@ from build123d_techdraw.layout.turned import (
 __all__ = [
     "DIM_STACK_STEP_MM",
     "FIRST_DIM_OFFSET_MM",
+    "ORTHOGRAPHIC_VIEW_TYPES",
+    "DimensionPlan",
+    "DimensionPlanScore",
     "MultiviewLayout",
+    "PlannableView",
+    "PlannedBoltCircleSpec",
+    "PlannedCenterlineSpec",
+    "PlannedHoleCalloutSpec",
+    "PlannedHoleCandidate",
+    "PlannedLeaderSpec",
     "PlannedLinearDim",
+    "PlannedLinearSpec",
     "SheetMetalLayout",
     "SheetOccupancy",
     "TurnedLayout",
@@ -43,6 +67,7 @@ __all__ = [
     "add_sheet_metal_views",
     "add_standard_multiview",
     "add_turned_part_views",
+    "apply_dimension_plan",
     "auto_dimension_flat_pattern_view",
     "auto_dimension_sheet",
     "auto_dimension_turned_view",
@@ -52,4 +77,5 @@ __all__ = [
     "place_balloons_sdf",
     "place_leaders_sdf",
     "place_stacked_linear_dims",
+    "plan_dimensions",
 ]

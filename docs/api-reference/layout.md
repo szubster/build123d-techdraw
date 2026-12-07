@@ -11,10 +11,26 @@
 ::: build123d_techdraw.layout.auto_dimension
     options:
       members:
+        - apply_dimension_plan
         - auto_dimension_sheet
         - auto_dimension_view
+        - auto_dimension_views
         - place_balloons_sdf
         - place_leaders_sdf
+
+::: build123d_techdraw.layout.dim_planner
+    options:
+      members:
+        - PlannableView
+        - DimensionPlan
+        - DimensionPlanScore
+        - PlannedLinearSpec
+        - PlannedCenterlineSpec
+        - PlannedBoltCircleSpec
+        - PlannedHoleCandidate
+        - PlannedHoleCalloutSpec
+        - PlannedLeaderSpec
+        - plan_dimensions
 
 ::: build123d_techdraw.layout.occupancy
     options:
