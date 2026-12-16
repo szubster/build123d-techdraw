@@ -1,12 +1,16 @@
 name: "Lint Pull Request"
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
       - reopened
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   pull-requests: write
@@ -38,7 +42,10 @@ jobs:
           requireScope: false
 
       - name: Sync PR labels from Conventional Commit
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
         uses: actions/github-script@v9
+        env:
+          PR_TYPE: ${{ steps.semantic_pr.outputs.type }}
         with:
           script: |
             const typeToLabel = {
@@ -68,13 +75,13 @@ jobs:
             };
 
             const pr = context.payload.pull_request;
-            const prType = "${{ steps.semantic_pr.outputs.type }}";
+            const prType = process.env.PR_TYPE || "";
             const isBreaking =
               /^[a-z]+(\([^)]+\))?!:/.test(pr.title) ||
-              /^BREAKING CHANGE:/m.test(pr.body || "");
+              /^BREAKING[ -]CHANGE:/m.test(pr.body || "");
 
             const desired = new Set();
-            if (typeToLabel[prType]) {
+            if (Object.hasOwn(typeToLabel, prType)) {
               desired.add(typeToLabel[prType]);
             }
             if (isBreaking) {
@@ -87,12 +94,16 @@ jobs:
             // Remove stale managed labels if PR title/body changed
             for (const label of currentLabels) {
               if (managedLabels.has(label) && !desired.has(label)) {
-                await github.rest.issues.removeLabel({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: pr.number,
-                  name: label,
-                });
+                try {
+                  await github.rest.issues.removeLabel({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: pr.number,
+                    name: label,
+                  });
+                } catch (err) {
+                  if (err.status !== 404) throw err;
+                }
               }
             }
 
