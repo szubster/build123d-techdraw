@@ -8,7 +8,7 @@ import build123d as bd
 import pytest
 
 from build123d_techdraw import DrawingSheet, LinearDimension, SheetSize, ViewType
-from build123d_techdraw.annotations.dimensions import _estimate_text_width
+from build123d_techdraw.annotations.dimensions import _estimate_text_width, _view_axis_delta
 from build123d_techdraw.core.view import SheetView
 
 
@@ -165,3 +165,22 @@ def test_dim_horizontal_across_break_gets_jog() -> None:
     assert view.dim_horizontal(-200.0, 200.0, model_y=7.0, offset_y=-12.0).has_break
     # A dimension entirely on one side of the break has no jog.
     assert not view.dim_horizontal(-200.0, -150.0, model_y=7.0, offset_y=-12.0).has_break
+
+
+def test_view_axis_delta_uses_proj_axes_and_view_type_fallback() -> None:
+    _, view = _rod_view()
+    assert _view_axis_delta(
+        view, (-200.0, 0.0, 0.0), (200.0, 0.0, 0.0), horizontal=True
+    ) == pytest.approx(400.0)
+    assert _view_axis_delta(
+        view, (0.0, 0.0, -7.0), (0.0, 0.0, 7.0), horizontal=False
+    ) == pytest.approx(14.0)
+
+    view.proj_x = None
+    view.proj_y = None
+    assert _view_axis_delta(
+        view, (-200.0, 0.0, 0.0), (200.0, 0.0, 0.0), horizontal=True
+    ) == pytest.approx(400.0)
+    assert _view_axis_delta(
+        view, (0.0, 0.0, -7.0), (0.0, 0.0, 7.0), horizontal=False
+    ) == pytest.approx(14.0)

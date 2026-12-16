@@ -273,3 +273,17 @@ def test_chrome_bounds_single_source_alignment() -> None:
     assert notes_bbox(sheet) is not None
     assert len(chrome_bboxes(sheet)) == 4
     assert len(chrome_bboxes(sheet, include_notes=False)) == 3
+
+
+def test_sheet_size_tuple_and_custom_size_precedence() -> None:
+    """Tuple sheet_size works directly, custom_size takes precedence, invalid types raise TypeError."""
+    tuple_sheet = DrawingSheet(sheet_size=(500.0, 350.0))
+    assert tuple_sheet.width_mm == 500.0
+    assert tuple_sheet.height_mm == 350.0
+
+    override_sheet = DrawingSheet(sheet_size=(500.0, 350.0), custom_size=(600.0, 400.0))
+    assert override_sheet.width_mm == 600.0
+    assert override_sheet.height_mm == 400.0
+
+    with pytest.raises(TypeError, match="Expected SheetSize, str, or 2-tuple"):
+        DrawingSheet(sheet_size=123)  # type: ignore[arg-type]
