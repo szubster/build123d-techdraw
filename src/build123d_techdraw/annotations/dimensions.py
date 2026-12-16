@@ -149,7 +149,7 @@ def _boxes_overlap(a: BBox2D, b: BBox2D) -> bool:
 
 
 def _view_axis_delta(
-    view: Any,
+    view: SheetView,
     p0: tuple[float, float, float],
     p1: tuple[float, float, float],
     horizontal: bool,
@@ -164,10 +164,9 @@ def _view_axis_delta(
 
     from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
 
-    axis = getattr(view, "proj_x" if horizontal else "proj_y", None)
-    if not isinstance(axis, bd.Vector):
-        view_type = getattr(view, "view_type", ViewType.FRONT)
-        look_from, look_up = VIEW_VECTORS.get(view_type, VIEW_VECTORS[ViewType.FRONT])
+    axis = view.proj_x if horizontal else view.proj_y
+    if axis is None:
+        look_from, look_up = VIEW_VECTORS.get(view.view_type, VIEW_VECTORS[ViewType.FRONT])
         p_dir = bd.Vector(look_from).normalized()
         p_x = bd.Vector(look_up).normalized().cross(p_dir)
         axis = p_x if horizontal else p_dir.cross(p_x)

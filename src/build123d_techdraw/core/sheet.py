@@ -192,16 +192,14 @@ class DrawingSheet:
             ):
                 custom_size = (resolved_template.width_mm, resolved_template.height_mm)
             resolved_size = SheetSize.A3_LANDSCAPE
-        elif (
-            custom_size is None
-            and isinstance(sheet_size, (tuple, list))
-            and not isinstance(sheet_size, SheetSize)
-            and len(sheet_size) == 2
-        ):
-            custom_size = (float(sheet_size[0]), float(sheet_size[1]))
+        elif isinstance(sheet_size, (SheetSize, str)):
+            resolved_size = SheetSize.coerce(sheet_size)
+        elif isinstance(sheet_size, (tuple, list)) and len(sheet_size) == 2:
+            if custom_size is None:
+                custom_size = (float(sheet_size[0]), float(sheet_size[1]))
             resolved_size = SheetSize.A3_LANDSCAPE
         else:
-            resolved_size = SheetSize.coerce(sheet_size)  # type: ignore[arg-type]
+            raise TypeError(f"Expected SheetSize, str, or 2-tuple, got {type(sheet_size).__name__}")
 
         if custom_size is not None:
             self.width_mm, self.height_mm = float(custom_size[0]), float(custom_size[1])
