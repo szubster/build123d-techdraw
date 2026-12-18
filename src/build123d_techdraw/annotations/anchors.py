@@ -141,6 +141,15 @@ def entity_center_3d(entity: Any) -> tuple[float, float, float]:
     return (0.0, 0.0, 0.0)
 
 
+def _entity_radius(entity: Any) -> float | None:
+    """Return the radius of a circular Edge or cylindrical/spherical Face, else ``None``."""
+    if isinstance(entity, bd.Face):
+        return float(entity.radius) if entity.radius is not None else None
+    if isinstance(entity, bd.Edge) and entity.geom_type == bd.GeomType.CIRCLE:
+        return float(entity.radius)
+    return None
+
+
 def _normalize_in_bbox(
     pt: tuple[float, float, float], bb: bd.BoundBox
 ) -> tuple[float, float, float]:
@@ -583,9 +592,14 @@ class Anchor:
             ent = self.child_anchor.resolve_entity(shape, prefer_kind=prefer_kind)
             self.is_stale = self.child_anchor.is_stale
             self.stale_reason = self.child_anchor.stale_reason
-            self.last_resolved_entity = ent
             if ent is not None:
+                self.last_resolved_entity = ent
                 self.last_resolved_point_3d = entity_center_3d(ent)
+                child_r = self.child_anchor.last_resolved_radius
+                if child_r is None:
+                    child_r = _entity_radius(ent)
+                if child_r is not None:
+                    self.last_resolved_radius = child_r
             return ent
 
         if shape is None:
@@ -744,15 +758,9 @@ class Anchor:
 
         self.last_resolved_entity = best_ent
         self.last_resolved_point_3d = entity_center_3d(best_ent)
-        best_r: float | None = None
-        if (
-            isinstance(best_ent, bd.Face)
-            or isinstance(best_ent, bd.Edge)
-            and best_ent.geom_type == bd.GeomType.CIRCLE
-        ):
-            best_r = best_ent.radius
+        best_r = _entity_radius(best_ent)
         if best_r is not None:
-            self.last_resolved_radius = float(best_r)
+            self.last_resolved_radius = best_r
         return best_ent
 
     def _resolve_extreme(self, shape: Shape[Any], eff_kind: str) -> Any:
@@ -779,6 +787,9 @@ class Anchor:
             (_, best_c), best = max(((ent_key(e), e) for e in ents), key=lambda t: t[0][0])
             self.last_resolved_entity = best
             self.last_resolved_point_3d = best_c
+            best_r = _entity_radius(best)
+            if best_r is not None:
+                self.last_resolved_radius = best_r
             return best
 
         # Vertex or point
@@ -927,6 +938,9 @@ class Anchor:
         best_f = min(faces, key=face_score)
         self.last_resolved_entity = best_f
         self.last_resolved_point_3d = entity_center_3d(best_f)
+        best_r = _entity_radius(best_f)
+        if best_r is not None:
+            self.last_resolved_radius = best_r
         return best_f
 
     def _resolve_edge(self, shape: Shape[Any]) -> Any:
@@ -964,6 +978,9 @@ class Anchor:
         best_e = min(edges, key=edge_score)
         self.last_resolved_entity = best_e
         self.last_resolved_point_3d = entity_center_3d(best_e)
+        best_r = _entity_radius(best_e)
+        if best_r is not None:
+            self.last_resolved_radius = best_r
         return best_e
 
     def _resolve_vertex(self, shape: Shape[Any]) -> Any:
