@@ -1470,9 +1470,18 @@ def _fit_image_rect(
 
 _AFM_WIDTH_CACHE: dict[bool, dict[str, float]] = {}
 _FT_FONT_CACHE: dict[bool, ft2font.FT2Font] = {}
+_SYMBOL_FT_CACHE: list[ft2font.FT2Font] | None = None
 _GLYPH_OUTLINE_CACHE: dict[
     tuple[bool, int], tuple[float, tuple[float, float, float, float], bytes]
 ] = {}
+_SYMBOL_FALLBACK_FAMILIES: tuple[str, ...] = (
+    "Noto Sans Symbols",
+    "Noto Sans Symbols 2",
+    "STIXGeneral",
+    "Segoe UI Symbol",
+    "Symbola",
+    "Adwaita Mono",
+)
 
 
 def _get_helvetica_widths(bold: bool) -> dict[str, float]:
@@ -1530,6 +1539,29 @@ def _get_dejavu_ft2(bold: bool) -> ft2font.FT2Font:
     return font
 
 
+def _get_symbol_fallback_ft2s() -> list[ft2font.FT2Font]:
+    """Return cached FreeType handles for Unicode technical/GD&T symbol fallback fonts."""
+    global _SYMBOL_FT_CACHE
+    if _SYMBOL_FT_CACHE is not None:
+        return _SYMBOL_FT_CACHE
+    fonts: list[ft2font.FT2Font] = []
+    seen_paths: set[str] = set()
+    for family in _SYMBOL_FALLBACK_FAMILIES:
+        try:
+            ttf_path = fm.findfont(fm.FontProperties(family=family), fallback_to_default=False)
+        except ValueError:
+            continue
+        if ttf_path in seen_paths:
+            continue
+        seen_paths.add(ttf_path)
+        try:
+            fonts.append(ft2font.FT2Font(ttf_path))
+        except Exception:
+            continue
+    _SYMBOL_FT_CACHE = fonts
+    return fonts
+
+
 def _get_unicode_glyph_charproc(
     codepoint: int, bold: bool
 ) -> tuple[float, tuple[float, float, float, float], bytes]:
@@ -1542,6 +1574,12 @@ def _get_unicode_glyph_charproc(
     font = _get_dejavu_ft2(bold)
     if font.get_char_index(codepoint) == 0 and bold:
         font = _get_dejavu_ft2(False)
+
+    if font.get_char_index(codepoint) == 0:
+        for fallback_font in _get_symbol_fallback_ft2s():
+            if fallback_font.get_char_index(codepoint) != 0:
+                font = fallback_font
+                break
 
     if font.get_char_index(codepoint) == 0:
         # Missing glyph fallback: crisp empty box outline

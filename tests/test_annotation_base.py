@@ -85,7 +85,17 @@ def test_bounding_boxes_match_linter_conventions() -> None:
     assert cm.bounding_box_2d() == (45.0, 45.0, 55.0, 55.0)
 
     fcf = FeatureControlFrame(GDTCharacteristic.FLATNESS, "0.05", position=(30.0, 40.0))
-    assert fcf.bounding_box_2d() == (30.0, 40.0, 65.0, 40.0 + fcf.frame_height)
+    assert fcf.bounding_box_2d() == (30.0, 40.0, 51.0, 40.0 + fcf.frame_height)
+
+    fcf_full = FeatureControlFrame(
+        GDTCharacteristic.POSITION,
+        "⌀0.05 Ⓜ",
+        datum_refs=["A", "B", "C"],
+        position=(30.0, 40.0),
+    )
+    assert fcf_full.bounding_box_2d() == pytest.approx(
+        (30.0, 40.0, 30.0 + 7.0 + (7 * 2.2 + 4.0) + 21.0, 40.0 + fcf_full.frame_height)
+    )
 
     table = Table(headers=["A"], rows=[["1"]], position=(5.0, 6.0))
     assert table.bounding_box_2d() == (5.0, 6.0, 5.0 + table.width, 6.0 + table.height)
