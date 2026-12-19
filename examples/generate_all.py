@@ -25,6 +25,7 @@ DETERMINISTIC_SVG_PREFIXES: tuple[str, ...] = (
     "sheet_metal_bracket",
     "custom_title_block_template",
     "machined_housing_features",
+    "step_ap242_pmi",
 )
 
 # Examples whose outputs depend on GPU/Vulkan shader rasterization and are verified perceptually
@@ -66,6 +67,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
     from sdf_smart_layout import generate_sdf_smart_layout
     from shaded_technical_views import generate_shaded_technical_views
     from sheet_metal_bracket import generate_sheet_metal_bracket
+    from step_ap242_pmi import generate_step_ap242_pmi
     from stepped_bracket import generate_stepped_bracket
     from turned_shaft import generate_turned_shaft
     from welded_frame_booklet import generate_welded_frame_booklet
@@ -90,6 +92,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
         ("Sheet Metal Bracket", generate_sheet_metal_bracket),
         ("Custom Title Block Template", generate_custom_title_block_template),
         ("Machined Housing Features", generate_machined_housing_features),
+        ("STEP AP242 PMI", generate_step_ap242_pmi),
     ]
 
     gpu_generators: list[tuple[str, Callable[[Path], None]]] = [

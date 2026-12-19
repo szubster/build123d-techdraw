@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 from collections.abc import Iterable, Sequence
 from enum import Enum
@@ -1494,7 +1495,7 @@ class DrawingSheet:
         ]
         for i, note in enumerate(self.notes):
             notes_svg.append(
-                f'<text x="0" y="{NOTES_FIRST_LINE_Y_MM + i * NOTES_LINE_STEP_MM:.2f}" class="notes-text">{note}</text>'
+                f'<text x="0" y="{NOTES_FIRST_LINE_Y_MM + i * NOTES_LINE_STEP_MM:.2f}" class="notes-text">{html.escape(note)}</text>'
             )
 
         return f"""

@@ -1,6 +1,6 @@
 # Examples Gallery
 
-Explore all **15 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
+Explore all **17 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, STEP AP242 PMI translation, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
 
 Regenerate every example locally with:
 
@@ -329,6 +329,26 @@ uv run python examples/generate_all.py
     </div>
     <div class="td-gallery-links">
       <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/machined_housing_features.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+    </div>
+  </div>
+</div>
+
+<div class="td-gallery-card">
+  <div class="td-gallery-media">
+    <img src="../assets/examples/step_ap242_pmi.svg#only-dark" alt="STEP AP242 PMI Locating Plate">
+    <img src="../assets/examples/step_ap242_pmi_white.svg#only-light" alt="STEP AP242 PMI Locating Plate">
+  </div>
+  <div class="td-gallery-body">
+    <h3>STEP AP242 PMI Translation</h3>
+    <p>Single-transfer OCCT XCAF ingestion (<code>read_step_pmi()</code>) reading embedded datums, ISO 286 fits (<code>⌀12 H7</code>), linear/angular tolerances, and GD&amp;T frames directly from STEP AP242 and projecting them onto ISO first-angle views via <code>ProjectPmi</code> with 0 lint issues.</p>
+    <div class="td-gallery-meta">
+      <span class="td-badge">STEP AP242</span>
+      <span class="td-badge">XCAF PMI</span>
+      <span class="td-badge">0 Lint Issues</span>
+    </div>
+    <div class="td-gallery-links">
+      <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/step_ap242_pmi.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+      <a href="../user-guide/step-pmi/">User Guide &rarr;</a>
     </div>
   </div>
 </div>

@@ -4,6 +4,11 @@ Read semantic Product and Manufacturing Information (PMI) — datums, dimensiona
 GD&T feature control frames — directly from STEP AP242 files via OCCT XCAF and project them onto
 2D orthographic drawing views with automated collision checks and `run_sheet_lint()` validation.
 
+![STEP AP242 PMI Locating Plate](../assets/examples/step_ap242_pmi.svg#only-dark)
+![STEP AP242 PMI Locating Plate](../assets/examples/step_ap242_pmi_white.svg#only-light)
+
+See the runnable script at [`examples/step_ap242_pmi.py`](https://github.com/szubster/build123d-techdraw/blob/main/examples/step_ap242_pmi.py).
+
 ## Why single-transfer XCAF matters
 
 `read_step_pmi(path)` reads the STEP file once through `STEPCAFControl_Reader` (`SetGDTMode(True)`)
