@@ -1,0 +1,73 @@
+# STEP AP242 PMI Ingestion
+
+Read semantic Product and Manufacturing Information (PMI) — datums, dimensional tolerances, and
+GD&T feature control frames — directly from STEP AP242 files via OCCT XCAF and project them onto
+2D orthographic drawing views with automated collision checks and `run_sheet_lint()` validation.
+
+## Why single-transfer XCAF matters
+
+`read_step_pmi(path)` reads the STEP file once through `STEPCAFControl_Reader` (`SetGDTMode(True)`)
+and returns `StepPmiDocument.shape` from that exact same XCAF document. Sub-shape references in
+`refs` therefore keep `TopoDS` TShape identity (`IsSame`) with `shape.faces()`, `shape.edges()`,
+and `shape.vertices()`.
+
+Graphic presentation coordinates (`plane`, `point`, `text_point`) are stored only as optional
+view-affinity hints — final 2D positions are computed in paper space (mm) via `layout.occupancy`.
+
+## Algebraic mode
+
+```python
+from build123d_techdraw import (
+    DrawingSheet,
+    MultiviewOptions,
+    SheetSize,
+    add_standard_multiview,
+    read_step_pmi,
+)
+
+pmi = read_step_pmi("part_ap242.step")
+
+sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+add_standard_multiview(sheet, pmi.shape, options=MultiviewOptions(auto_dimensions=False))
+report = sheet.add_pmi(pmi)
+
+assert report.is_lint_clean, report.lint_issues
+sheet.export_svg("part_pmi.svg")
+```
+
+## Builder mode
+
+```python
+from build123d_techdraw import (
+    BuildDrawing,
+    MultiviewOptions,
+    PmiProjectionOptions,
+    ProjectPmi,
+    SheetSize,
+    StandardMultiview,
+    read_step_pmi,
+)
+
+pmi = read_step_pmi("part_ap242.step")
+
+with BuildDrawing(SheetSize.A3_LANDSCAPE) as sheet:
+    StandardMultiview(pmi.shape, options=MultiviewOptions(auto_dimensions=False))
+    pmi_step = ProjectPmi(pmi, options=PmiProjectionOptions(include_dimensions=True))
+
+print(len(pmi_step.report.projected), pmi_step.report.skipped, pmi_step.report.warnings)
+```
+
+## Reporting and scope
+
+`PmiProjectionReport` never drops unsupported entities silently:
+
+- `projected`: created `Annotation` instances (`DatumFeatureSymbol`, `FeatureControlFrame`,
+  `LinearDimension`, `DiameterDimension`, `RadialDimension`, `AngularDimension`).
+- `skipped`: entities deferred or invalid (e.g. datum targets, unsupported XCAF dimension types,
+  or ISO 1101 form tolerances illegally referencing datums).
+- `warnings`: non-fatal diagnostics (e.g. >3 datums truncated, rotated view notice).
+- `lint_issues`: output of `run_sheet_lint(sheet)` when `run_lint=True`.
+
+Advanced features — boxed TED/basic dimensions, composite/multi-tier FCFs, compound datums
+(`A-B`), datum targets, graphic-only presentation fallback, and CLI `--include-pmi` — are tracked
+separately in `TD-29`.

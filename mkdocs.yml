@@ -89,6 +89,7 @@ nav:
       - Sheets & Borders: user-guide/sheets-and-views.md
       - Dimensions & Text: user-guide/dimensions.md
       - GD&T & ISO Symbols: user-guide/gdt-and-symbols.md
+      - STEP AP242 PMI: user-guide/step-pmi.md
       - Multi-View Auto-Layout: user-guide/multiview-layout.md
       - Assemblies & BOM: user-guide/assembly-bom.md
       - GPU & Shaders: user-guide/gpu-acceleration.md

@@ -92,6 +92,7 @@ from build123d_techdraw.builder import (
     IsometricView,
     LeftView,
     OffsetSectionView,
+    ProjectPmi,
     RearView,
     Revision,
     RightView,
@@ -143,6 +144,11 @@ from build123d_techdraw.layout.multiview import (
     add_assembly_bom_and_balloons,
     add_standard_multiview,
     generate_assembly_bom,
+)
+from build123d_techdraw.layout.pmi_projection import (
+    PmiProjectionOptions,
+    PmiProjectionReport,
+    project_pmi,
 )
 from build123d_techdraw.layout.sheet_metal import (
     SheetMetalLayout,
@@ -284,6 +290,9 @@ __all__ = [
     "PmiGeomTolerance",
     "PmiGeometryRef",
     "PmiPlaneHint",
+    "PmiProjectionOptions",
+    "PmiProjectionReport",
+    "ProjectPmi",
     "ProjectionOptions",
     "PunchMarker",
     "PunchTable",
@@ -377,6 +386,7 @@ __all__ = [
     "list_din509_undercuts",
     "list_standard_threads",
     "match_din509_undercut",
+    "project_pmi",
     "project_shape_gpu_hlr",
     "project_shape_to_svg_fragment",
     "read_step_pmi",

@@ -16,6 +16,7 @@ from build123d_techdraw.context import CURRENT_SHEET, CURRENT_VIEW
 from build123d_techdraw.core.directive import SheetDirective
 from build123d_techdraw.core.scale import calculate_auto_scale, find_closest_iso_scale
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
+from build123d_techdraw.core.step_pmi import StepPmiDocument
 from build123d_techdraw.core.template import SheetTemplate
 from build123d_techdraw.core.title_block import BOMItem
 from build123d_techdraw.core.view import (
@@ -39,6 +40,11 @@ from build123d_techdraw.layout.multiview import (
     MultiviewOptions,
     add_assembly_bom_and_balloons,
     add_standard_multiview,
+)
+from build123d_techdraw.layout.pmi_projection import (
+    PmiProjectionOptions,
+    PmiProjectionReport,
+    project_pmi,
 )
 from build123d_techdraw.layout.sheet_metal import (
     SheetMetalLayout,
@@ -1166,6 +1172,28 @@ class AssemblyBOM(SheetDirective):
             )
             self.bom_items = items
             self.balloons = balloons
+
+
+class ProjectPmi(SheetDirective):
+    """Projects semantic STEP AP242 PMI onto sheet views in Builder or Algebraic mode."""
+
+    def __init__(
+        self,
+        pmi: StepPmiDocument,
+        *,
+        options: PmiProjectionOptions | None = None,
+        sheet: DrawingSheet | None = None,
+    ) -> None:
+        self.pmi = pmi
+        self.options = options
+        self.report: PmiProjectionReport | None = None
+
+        target_sheet = sheet or CURRENT_SHEET.get()
+        if target_sheet is not None:
+            self._apply_to_sheet(target_sheet)
+
+    def _apply_to_sheet(self, sheet: DrawingSheet) -> None:
+        self.report = project_pmi(sheet, self.pmi, options=self.options)
 
 
 class FlatPatternView(View):

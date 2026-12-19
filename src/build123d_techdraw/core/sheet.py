@@ -92,6 +92,8 @@ from build123d_techdraw.layout.linter import LintIssue, run_sheet_lint
 from build123d_techdraw.renderers.theme import Theme, generate_theme_css
 
 if TYPE_CHECKING:
+    from build123d_techdraw.core.step_pmi import StepPmiDocument
+    from build123d_techdraw.layout.pmi_projection import PmiProjectionOptions, PmiProjectionReport
     from build123d_techdraw.layout.sheet_metal import SheetMetalLayout
 
 SheetItem = SheetDirective | SheetView | TitleBlockInfo | Annotation
@@ -1166,6 +1168,17 @@ class DrawingSheet:
         if sym not in self.annotations:
             self.annotations.append(sym)
         return sym
+
+    def add_pmi(
+        self,
+        pmi: StepPmiDocument,
+        *,
+        options: PmiProjectionOptions | None = None,
+    ) -> PmiProjectionReport:
+        """Project semantic STEP AP242 PMI annotations onto views on this sheet."""
+        from build123d_techdraw.layout.pmi_projection import project_pmi
+
+        return project_pmi(self, pmi, options=options)
 
     def add_centerline(
         self,
