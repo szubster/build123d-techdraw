@@ -20,7 +20,7 @@ from typing import Any, Literal, TypeVar
 
 import build123d as bd
 from build123d.topology import Shape
-from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.collections import Sequence_TDF_Label
 from OCP.gp import gp_Dir, gp_Pnt
 from OCP.IFSelect import IFSelect_ReturnStatus
@@ -371,22 +371,35 @@ def _extract_geometry_ref(
     axis: _Point3D | None = None
 
     if isinstance(matched, bd.Face):
-        face_center = matched.center()
-        center = (float(face_center.X), float(face_center.Y), float(face_center.Z))
         geom_type = matched.geom_type
         if geom_type == bd.GeomType.PLANE:
+            face_center = matched.center()
+            center = (float(face_center.X), float(face_center.Y), float(face_center.Z))
             n = matched.normal_at(face_center)
             normal = (float(n.X), float(n.Y), float(n.Z))
         elif geom_type in (bd.GeomType.CYLINDER, bd.GeomType.CONE):
             a = matched.axis_of_rotation
             if a is not None:
-                axis = (float(a.direction.X), float(a.direction.Y), float(a.direction.Z))
+                axis_dir = a.direction.normalized()
+                axis = (float(axis_dir.X), float(axis_dir.Y), float(axis_dir.Z))
+                # Project bbox center onto the rotation axis so cylindrical faces
+                # (including partial arcs) yield the true axis midpoint, not a UV wall point.
+                delta = center_v - a.position
+                proj_c = a.position + axis_dir * float(delta.dot(axis_dir))
+                center = (float(proj_c.X), float(proj_c.Y), float(proj_c.Z))
+        elif geom_type == bd.GeomType.SPHERE:
+            center = _pnt_tuple(BRepAdaptor_Surface(matched.wrapped).Sphere().Location())
+        else:
+            face_center = matched.center()
+            center = (float(face_center.X), float(face_center.Y), float(face_center.Z))
     elif isinstance(matched, bd.Edge):
-        edge_center = matched.center()
-        center = (float(edge_center.X), float(edge_center.Y), float(edge_center.Z))
         if matched.geom_type == bd.GeomType.CIRCLE:
-            axis_dir = BRepAdaptor_Curve(matched.wrapped).Circle().Axis().Direction()
-            axis = _dir_tuple(axis_dir)
+            circle = BRepAdaptor_Curve(matched.wrapped).Circle()
+            center = _pnt_tuple(circle.Location())
+            axis = _dir_tuple(circle.Axis().Direction())
+        else:
+            edge_center = matched.center()
+            center = (float(edge_center.X), float(edge_center.Y), float(edge_center.Z))
     elif isinstance(matched, bd.Vertex):
         center = (float(matched.X), float(matched.Y), float(matched.Z))
 

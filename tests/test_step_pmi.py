@@ -248,6 +248,8 @@ def test_read_step_pmi_roundtrip_and_tshape_identity(tmp_path: Path) -> None:
     assert dia_dims[0].value == pytest.approx(12.0)
     assert dia_dims[0].fit_class is not None
     assert dia_dims[0].fit_class.startswith("H")
+    # Cylindrical face center must lie on the hole axis (15, 0, 0), never on the cylinder wall.
+    assert dia_dims[0].refs[0].center == pytest.approx((15.0, 0.0, 0.0), abs=1e-4)
 
     ang_dims = [d for d in pmi.dimensions if d.kind == "angular"]
     assert len(ang_dims) == 1
