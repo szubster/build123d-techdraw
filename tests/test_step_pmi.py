@@ -9,6 +9,7 @@ from typing import Any
 import build123d as bd
 import pytest
 from build123d.topology import Shape
+from ezdxf.filemanagement import readfile as read_dxf
 from OCP.collections import Sequence_TDF_Label
 from OCP.Interface import Interface_Static
 from OCP.STEPCAFControl import STEPCAFControl_Writer
@@ -35,13 +36,30 @@ from OCP.XCAFDoc import (
 )
 
 from build123d_techdraw import (
+    AngularDimension,
+    BuildDrawing,
+    DatumFeatureSymbol,
+    DiameterDimension,
     DrawingSheet,
+    FeatureControlFrame,
     GDTCharacteristic,
+    LinearDimension,
     MultiviewOptions,
+    PmiDatum,
+    PmiDatumRef,
+    PmiDimension,
+    PmiGeometryRef,
+    PmiGeomTolerance,
+    PmiProjectionOptions,
+    ProjectPmi,
     SheetSize,
+    StandardMultiview,
+    StepPmiDocument,
     ViewType,
     add_standard_multiview,
+    project_pmi,
     read_step_pmi,
+    run_sheet_lint,
 )
 from build123d_techdraw.annotations.resolver import resolve_angle_to_sheet
 from build123d_techdraw.renderers.pdf import _get_unicode_glyph_charproc
@@ -326,3 +344,163 @@ def test_pdf_unicode_gdt_glyphs_avoid_tofu_box() -> None:
     for ch in ("⌀", "⌖", "⏥", "⌭", "⌓", "⌒", "⟂", "∥", "◎", "Ⓜ", "Ⓛ", "Ⓟ", "Ⓕ", "Ⓣ", "Ⓡ"):
         _, _, stream = _get_unicode_glyph_charproc(ord(ch), bold=False)
         assert stream != tofu_stream, f"Glyph {ch!r} (U+{ord(ch):04X}) fell back to tofu box"
+
+
+def test_project_pmi_multiview_lint_and_export(tmp_path: Path) -> None:
+    step_file = tmp_path / "plate_ap242.step"
+    _write_ap242_fixture(step_file)
+    pmi = read_step_pmi(step_file)
+
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet,
+        pmi.shape,
+        options=MultiviewOptions(auto_dimensions=False, scale=1.0),
+    )
+    report = sheet.add_pmi(pmi)
+
+    assert report.projected
+    assert any(isinstance(a, DatumFeatureSymbol) for a in report.projected)
+    assert any(isinstance(a, FeatureControlFrame) for a in report.projected)
+    assert any(isinstance(a, LinearDimension) for a in report.projected)
+    assert any(isinstance(a, DiameterDimension) for a in report.projected)
+    ang_dims = [a for a in report.projected if isinstance(a, AngularDimension)]
+    assert len(ang_dims) == 1
+    assert (ang_dims[0].end_angle_deg - ang_dims[0].start_angle_deg) % 360.0 == pytest.approx(
+        90.0, abs=1e-4
+    )
+    assert report.lint_issues == run_sheet_lint(sheet)
+    assert report.is_lint_clean, report.lint_issues
+
+    # Verify view affinity & ISO 5459 datum placement:
+    # - Datum A sits on an edge-on view pointing outward ("down"), never inside material.
+    # - Datum B pushes TOP's movable label below its frame.
+    # - FLATNESS sits on an edge-on view (FRONT/RIGHT), hole POSITION on TOP.
+    for ann in report.projected:
+        if isinstance(ann, DatumFeatureSymbol) and ann.view is not None:
+            if ann.label == "A":
+                assert ann.direction == "down"
+                assert ann.view.view_type in (ViewType.FRONT, ViewType.RIGHT)
+            elif ann.label == "B" and ann.view.view_type == ViewType.TOP:
+                assert ann.direction == "down"
+                assert ann.view.view_label_pos is not None
+                assert ann.view.view_label_pos[1] > ann.bounding_box_2d()[3]
+        elif isinstance(ann, FeatureControlFrame) and ann.view is not None:
+            if ann.characteristic == GDTCharacteristic.FLATNESS:
+                assert ann.view.view_type in (ViewType.FRONT, ViewType.RIGHT)
+            elif ann.characteristic == GDTCharacteristic.POSITION:
+                assert ann.view.view_type == ViewType.TOP
+                # Frame stays outside the TOP view and attaches to the hole circumference.
+                fx1, _fy1, fx2, _fy2 = ann.bounding_box_2d()
+                assert fx1 >= ann.view.max_x or fx2 <= ann.view.min_x
+                hole_xy = ann.view.to_sheet_3d(15.0, 0.0, 0.0)
+                assert ann.leader_target is not None
+                assert math.hypot(
+                    ann.leader_target[0] - hole_xy[0], ann.leader_target[1] - hole_xy[1]
+                ) == pytest.approx(6.0 * ann.view.scale, abs=0.3)
+
+    # Diameter dimension must be centered on the hole axis (15, 0, 0), not its wall.
+    dia_ann = next(a for a in report.projected if isinstance(a, DiameterDimension))
+    assert dia_ann.view is not None
+    expected_hole_xy = dia_ann.view.to_sheet_3d(15.0, 0.0, 0.0)
+    assert dia_ann.center == pytest.approx(expected_hole_xy, abs=0.2)
+
+    # Two FCFs on the same top face must spread onto distinct leader targets.
+    front_fcfs = [
+        a
+        for a in report.projected
+        if isinstance(a, FeatureControlFrame)
+        and a.view is not None
+        and a.view.view_type == ViewType.FRONT
+    ]
+    assert len(front_fcfs) == 2
+    t0, t1 = front_fcfs[0].leader_target, front_fcfs[1].leader_target
+    assert t0 is not None and t1 is not None
+    assert math.hypot(t0[0] - t1[0], t0[1] - t1[1]) >= 5.0
+
+    # Verify SVG & DXF export contain GD&T / datum geometry cleanly.
+    svg = sheet.to_svg()
+    assert 'class="gdt-fcf"' in svg
+    assert 'class="datum-symbol"' in svg
+    dxf_path = tmp_path / "plate_pmi.dxf"
+    sheet.export_dxf(str(dxf_path))
+    doc = read_dxf(str(dxf_path))
+    assert "ANNOTATIONS" in doc.layers
+    assert "DIMENSIONS" in doc.layers
+
+
+def test_builder_and_algebraic_project_pmi_parity(tmp_path: Path) -> None:
+    step_file = tmp_path / "plate_ap242.step"
+    _write_ap242_fixture(step_file)
+    pmi = read_step_pmi(step_file)
+
+    with BuildDrawing(SheetSize.A3_LANDSCAPE) as builder_sheet:
+        StandardMultiview(pmi.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0))
+        directive = ProjectPmi(pmi)
+
+    alg_sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        alg_sheet,
+        pmi.shape,
+        options=MultiviewOptions(auto_dimensions=False, scale=1.0),
+    )
+    alg_directive = ProjectPmi(pmi)
+    alg_sheet += alg_directive
+
+    assert directive.report is not None
+    assert alg_directive.report is not None
+    # Probes inside BuildDrawing must never leak into sheet.annotations.
+    assert len(builder_sheet.annotations) == len(alg_sheet.annotations)
+    assert len(directive.report.projected) == len(alg_directive.report.projected)
+    assert directive.report.is_lint_clean, directive.report.lint_issues
+    assert alg_directive.report.is_lint_clean, alg_directive.report.lint_issues
+
+
+def test_project_pmi_skip_and_warning_edge_cases() -> None:
+    box = bd.Box(40, 20, 10)
+    top_face = max(box.faces(), key=lambda f: f.center().Z)
+    face_ref = PmiGeometryRef(
+        shape=top_face,
+        shape_kind="face",
+        center=(0.0, 0.0, 5.0),
+        normal=(0.0, 0.0, 1.0),
+    )
+    pmi = StepPmiDocument(
+        shape=box,
+        dimensions=(PmiDimension(kind="unsupported", xcaf_type="Size_CurveLength", value=12.0),),
+        datums=(PmiDatum(label="A1", is_datum_target=True, refs=(face_ref,)),),
+        geometric_tolerances=(
+            PmiGeomTolerance(
+                characteristic=GDTCharacteristic.FLATNESS,
+                xcaf_type="Flatness",
+                value=0.05,
+                datum_refs=(PmiDatumRef(label="A", position=1),),
+                refs=(face_ref,),
+            ),
+            PmiGeomTolerance(
+                characteristic=GDTCharacteristic.POSITION,
+                xcaf_type="Position",
+                value=0.1,
+                datum_refs=(
+                    PmiDatumRef(label="A", position=1),
+                    PmiDatumRef(label="B", position=2),
+                    PmiDatumRef(label="C", position=3),
+                    PmiDatumRef(label="D", position=4),
+                ),
+                refs=(face_ref,),
+            ),
+        ),
+    )
+
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(sheet, box, options=MultiviewOptions(auto_dimensions=False, scale=1.0))
+    sheet.views[0].rotation_angle_deg = 15.0
+    report = project_pmi(sheet, pmi, options=PmiProjectionOptions(run_lint=True))
+
+    assert len(report.projected) == 1
+    assert isinstance(report.projected[0], FeatureControlFrame)
+    assert any("Datum target" in s for s in report.skipped)
+    assert any("Unsupported dimension" in s for s in report.skipped)
+    assert any("invalid ISO 1101 form tolerance" in s for s in report.skipped)
+    assert any("truncated to 3" in w for w in report.warnings)
+    assert any("rotated" in w for w in report.warnings)

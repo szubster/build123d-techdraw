@@ -36,6 +36,11 @@ from build123d_techdraw.layout.multiview import (
     generate_assembly_bom,
 )
 from build123d_techdraw.layout.occupancy import SheetOccupancy
+from build123d_techdraw.layout.pmi_projection import (
+    PmiProjectionOptions,
+    PmiProjectionReport,
+    project_pmi,
+)
 from build123d_techdraw.layout.sheet_metal import (
     SheetMetalLayout,
     add_sheet_metal_views,
@@ -63,6 +68,8 @@ __all__ = [
     "PlannedLeaderSpec",
     "PlannedLinearDim",
     "PlannedLinearSpec",
+    "PmiProjectionOptions",
+    "PmiProjectionReport",
     "ShadingOptions",
     "SheetMetalLayout",
     "SheetOccupancy",
@@ -82,4 +89,5 @@ __all__ = [
     "place_leaders_sdf",
     "place_stacked_linear_dims",
     "plan_dimensions",
+    "project_pmi",
 ]

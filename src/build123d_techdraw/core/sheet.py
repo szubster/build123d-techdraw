@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 from collections.abc import Iterable, Sequence
 from enum import Enum
@@ -92,6 +93,8 @@ from build123d_techdraw.layout.linter import LintIssue, run_sheet_lint
 from build123d_techdraw.renderers.theme import Theme, generate_theme_css
 
 if TYPE_CHECKING:
+    from build123d_techdraw.core.step_pmi import StepPmiDocument
+    from build123d_techdraw.layout.pmi_projection import PmiProjectionOptions, PmiProjectionReport
     from build123d_techdraw.layout.sheet_metal import SheetMetalLayout
 
 SheetItem = SheetDirective | SheetView | TitleBlockInfo | Annotation
@@ -1167,6 +1170,17 @@ class DrawingSheet:
             self.annotations.append(sym)
         return sym
 
+    def add_pmi(
+        self,
+        pmi: StepPmiDocument,
+        *,
+        options: PmiProjectionOptions | None = None,
+    ) -> PmiProjectionReport:
+        """Project semantic STEP AP242 PMI annotations onto views on this sheet."""
+        from build123d_techdraw.layout.pmi_projection import project_pmi
+
+        return project_pmi(self, pmi, options=options)
+
     def add_centerline(
         self,
         start: tuple[float, float],
@@ -1481,7 +1495,7 @@ class DrawingSheet:
         ]
         for i, note in enumerate(self.notes):
             notes_svg.append(
-                f'<text x="0" y="{NOTES_FIRST_LINE_Y_MM + i * NOTES_LINE_STEP_MM:.2f}" class="notes-text">{note}</text>'
+                f'<text x="0" y="{NOTES_FIRST_LINE_Y_MM + i * NOTES_LINE_STEP_MM:.2f}" class="notes-text">{html.escape(note)}</text>'
             )
 
         return f"""
