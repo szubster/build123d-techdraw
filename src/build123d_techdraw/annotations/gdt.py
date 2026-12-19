@@ -212,26 +212,24 @@ class FeatureControlFrame(Annotation):
 
         self._register(view)
 
+    def _frame_layout(self) -> tuple[float, float, float, list[str], float]:
+        """Return ``(sym_w, tol_w, datum_w, datums, total_w)`` in sheet mm."""
+        sym_w = 7.0
+        tol_w = max(14.0, len(self.tolerance_value) * 2.2 + 4.0)
+        datums = [d for d in (self.datum_a, self.datum_b, self.datum_c) if d]
+        datum_w = 7.0
+        total_w = sym_w + tol_w + len(datums) * datum_w
+        return sym_w, tol_w, datum_w, datums, total_w
+
     def bounding_box_2d(self) -> BBox2D:
         x, y = self.position
-        w = 35.0  # approximate frame width
-        return (x, y, x + w, y + self.frame_height)
+        _, _, _, _, total_w = self._frame_layout()
+        return (x, y, x + total_w, y + self.frame_height)
 
     def to_svg(self) -> str:
         x, y = self.position
         h = self.frame_height
-
-        # Calculate cell widths
-        sym_w = 7.0
-        tol_w = max(14.0, len(self.tolerance_value) * 2.2 + 4.0)
-
-        datums: list[str] = []
-        for d in [self.datum_a, self.datum_b, self.datum_c]:
-            if d:
-                datums.append(d)
-
-        datum_w = 7.0
-        total_w = sym_w + tol_w + len(datums) * datum_w
+        sym_w, tol_w, datum_w, datums, total_w = self._frame_layout()
 
         leader_svg = ""
         if self.leader_target is not None:

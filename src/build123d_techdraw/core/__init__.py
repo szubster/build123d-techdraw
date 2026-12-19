@@ -30,6 +30,17 @@ from build123d_techdraw.core.scale import (
     format_iso_scale,
 )
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
+from build123d_techdraw.core.step_pmi import (
+    PmiDatum,
+    PmiDatumRef,
+    PmiDimension,
+    PmiDimensionKind,
+    PmiGeometryRef,
+    PmiGeomTolerance,
+    PmiPlaneHint,
+    StepPmiDocument,
+    read_step_pmi,
+)
 from build123d_techdraw.core.template import SheetTemplate, TemplateMode
 from build123d_techdraw.core.title_block import BOMItem, RevisionEntry, TitleBlockInfo
 from build123d_techdraw.core.view import SheetView, ViewType
@@ -38,6 +49,13 @@ __all__ = [
     "BOMItem",
     "DrawingBooklet",
     "DrawingSheet",
+    "PmiDatum",
+    "PmiDatumRef",
+    "PmiDimension",
+    "PmiDimensionKind",
+    "PmiGeomTolerance",
+    "PmiGeometryRef",
+    "PmiPlaneHint",
     "ProjectionOptions",
     "RevisionEntry",
     "SampledEdge",
@@ -46,6 +64,7 @@ __all__ = [
     "SheetSize",
     "SheetTemplate",
     "SheetView",
+    "StepPmiDocument",
     "TemplateMode",
     "TessellatedMesh",
     "TitleBlockInfo",
@@ -60,6 +79,7 @@ __all__ = [
     "format_iso_scale",
     "notes_bbox",
     "project_views_payloads",
+    "read_step_pmi",
     "revision_table_bbox",
     "sample_shape_edges",
     "shutdown_projection_pool",

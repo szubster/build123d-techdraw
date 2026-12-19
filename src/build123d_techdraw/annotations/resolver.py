@@ -200,6 +200,97 @@ def resolve_lines_intersection_2d(
     return (ix, iy)
 
 
+def _project_planar_face_edge_on(
+    face: bd.Face,
+    view: SheetView,
+) -> tuple[tuple[float, float], tuple[float, float], bd.Vector] | None:
+    """Project an edge-on planar ``face`` onto ``view`` as ``(s0, s1, normal)``."""
+    if face.geom_type != bd.GeomType.PLANE:
+        return None
+    center = face.center()
+    normal = face.normal_at(center).normalized()
+    if view.proj_x is not None and view.proj_y is not None:
+        look = view.proj_x.cross(view.proj_y).normalized()
+    else:
+        from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
+
+        look_from, _ = VIEW_VECTORS.get(view.view_type, VIEW_VECTORS[ViewType.FRONT])
+        look = bd.Vector(*look_from).normalized()
+    if abs(float(normal.dot(look))) > 0.2:
+        return None
+
+    c0 = view.to_sheet_3d(float(center.X), float(center.Y), float(center.Z))
+    c1 = view.to_sheet_3d(
+        float(center.X + normal.X),
+        float(center.Y + normal.Y),
+        float(center.Z + normal.Z),
+    )
+    nx, ny = c1[0] - c0[0], c1[1] - c0[1]
+    n_len = math.hypot(nx, ny)
+    if n_len < 1e-6:
+        return None
+    tx, ty = -ny / n_len, nx / n_len
+
+    verts = list(face.vertices())
+    if not verts:
+        return (c0, (c0[0] + tx * 10.0, c0[1] + ty * 10.0), normal)
+
+    scalars: list[float] = []
+    for v in verts:
+        px, py = view.to_sheet_3d(float(v.X), float(v.Y), float(v.Z))
+        scalars.append((px - c0[0]) * tx + (py - c0[1]) * ty)
+    u_min, u_max = min(scalars), max(scalars)
+    if u_max - u_min < 1e-6:
+        return None
+    return (
+        (c0[0] + u_min * tx, c0[1] + u_min * ty),
+        (c0[0] + u_max * tx, c0[1] + u_max * ty),
+        normal,
+    )
+
+
+def _resolve_two_segments_angle(
+    s0_1: tuple[float, float],
+    s1_1: tuple[float, float],
+    s0_2: tuple[float, float],
+    s1_2: tuple[float, float],
+    acute_3d: float,
+    view: SheetView,
+    target_apex: Any = None,
+) -> tuple[tuple[float, float], float, float, float]:
+    """Compute ``(apex, start_angle_deg, end_angle_deg, angle_deg)`` from two 2D segments."""
+    if target_apex is not None:
+        apex = resolve_point_to_sheet(target_apex, view)
+    else:
+        intersect = resolve_lines_intersection_2d(s0_1, s1_1, s0_2, s1_2)
+        apex = intersect if intersect is not None else s0_1
+
+    def ray_angle(
+        p_start: tuple[float, float], p_end: tuple[float, float], ap: tuple[float, float]
+    ) -> float:
+        d_start = math.hypot(p_start[0] - ap[0], p_start[1] - ap[1])
+        d_end = math.hypot(p_end[0] - ap[0], p_end[1] - ap[1])
+        far_p = p_end if d_end > d_start else p_start
+        return math.degrees(math.atan2(-(far_p[1] - ap[1]), far_p[0] - ap[0])) % 360.0
+
+    a1 = ray_angle(s0_1, s1_1, apex)
+    a2 = ray_angle(s0_2, s1_2, apex)
+
+    diff = (a2 - a1) % 360.0
+    if diff > 180.0:
+        a1, a2 = a2, a1
+        diff = (a2 - a1) % 360.0
+
+    obtuse_3d = 180.0 - acute_3d
+    if abs(acute_3d - diff) < 5.0:
+        angle_val = acute_3d
+    elif abs(obtuse_3d - diff) < 5.0:
+        angle_val = obtuse_3d
+    else:
+        angle_val = diff
+    return apex, a1, a2, angle_val
+
+
 def resolve_angle_to_sheet(
     target1: Any,
     target2: Any,
@@ -209,7 +300,7 @@ def resolve_angle_to_sheet(
     """Resolve two edges, faces, anchors, or points to (apex_2d, start_angle_deg, end_angle_deg, angle_deg)."""
     shape = view.shape
 
-    def as_edge(t: Any) -> Any:
+    def as_entity(t: Any) -> Any:
         if isinstance(t, Anchor):
             ent = t.resolve_entity(shape, prefer_kind="edge")
             if ent is None and t.is_stale:
@@ -218,48 +309,27 @@ def resolve_angle_to_sheet(
             return t if ent is None else ent
         return t
 
-    eff1 = as_edge(target1)
-    eff2 = as_edge(target2)
+    eff1 = as_entity(target1)
+    eff2 = as_entity(target2)
 
     if isinstance(eff1, bd.Edge) and isinstance(eff2, bd.Edge):
         s0_1, s1_1, _ = resolve_edge_to_sheet(eff1, view)
         s0_2, s1_2, _ = resolve_edge_to_sheet(eff2, view)
-
-        if target_apex is not None:
-            apex = resolve_point_to_sheet(target_apex, view)
-        else:
-            intersect = resolve_lines_intersection_2d(s0_1, s1_1, s0_2, s1_2)
-            apex = intersect if intersect is not None else s0_1
-
-        # Ray directions away from apex
-        def ray_angle(
-            p_start: tuple[float, float], p_end: tuple[float, float], ap: tuple[float, float]
-        ) -> float:
-            d_start = math.hypot(p_start[0] - ap[0], p_start[1] - ap[1])
-            d_end = math.hypot(p_end[0] - ap[0], p_end[1] - ap[1])
-            far_p = p_end if d_end > d_start else p_start
-            return math.degrees(math.atan2(-(far_p[1] - ap[1]), far_p[0] - ap[0])) % 360.0
-
-        a1 = ray_angle(s0_1, s1_1, apex)
-        a2 = ray_angle(s0_2, s1_2, apex)
-
-        # Compute 3D true angle between edge directions if available
         v1_dir = (eff1.end_point() - eff1.start_point()).normalized()
         v2_dir = (eff2.end_point() - eff2.start_point()).normalized()
-        dot_val = min(1.0, max(-1.0, v1_dir.dot(v2_dir)))
-        true_angle = math.degrees(math.acos(abs(dot_val)))
+        dot_val = min(1.0, max(-1.0, float(v1_dir.dot(v2_dir))))
+        acute = math.degrees(math.acos(abs(dot_val)))
+        return _resolve_two_segments_angle(s0_1, s1_1, s0_2, s1_2, acute, view, target_apex)
 
-        diff = (a2 - a1) % 360.0
-        if diff > 180.0:
-            a1, a2 = a2, a1
-            diff = (a2 - a1) % 360.0
-
-        angle_val = (
-            true_angle
-            if abs(true_angle - diff) < 5.0 or abs(true_angle - (180.0 - diff)) < 5.0
-            else diff
-        )
-        return apex, a1, a2, angle_val
+    if isinstance(eff1, bd.Face) and isinstance(eff2, bd.Face):
+        proj1 = _project_planar_face_edge_on(eff1, view)
+        proj2 = _project_planar_face_edge_on(eff2, view)
+        if proj1 is not None and proj2 is not None:
+            s0_1, s1_1, n1 = proj1
+            s0_2, s1_2, n2 = proj2
+            dot_val = min(1.0, max(-1.0, float(n1.dot(n2))))
+            acute = math.degrees(math.acos(abs(dot_val)))
+            return _resolve_two_segments_angle(s0_1, s1_1, s0_2, s1_2, acute, view, target_apex)
 
     # Fallback / point resolution
     p_apex = resolve_point_to_sheet(target_apex if target_apex is not None else target1, view)
