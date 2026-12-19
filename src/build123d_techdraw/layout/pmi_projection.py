@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import build123d as bd
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 
 from build123d_techdraw.annotations.base import Annotation, BBox2D
 from build123d_techdraw.annotations.dimensions import (
@@ -389,6 +390,90 @@ def _place_datum(
     report.projected.append(sym)
 
 
+def _segment_intersects_box(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    box: BBox2D,
+    pad: float = 1.0,
+) -> bool:
+    """Liang-Barsky test: return True if segment ``p0``->``p1`` intersects padded ``box``."""
+    x0, y0 = p0
+    dx, dy = p1[0] - x0, p1[1] - y0
+    xmin, ymin, xmax, ymax = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+    t0, t1 = 0.0, 1.0
+    for p, q in (
+        (-dx, x0 - xmin),
+        (dx, xmax - x0),
+        (-dy, y0 - ymin),
+        (dy, ymax - y0),
+    ):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                return False
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return False
+                t0 = max(t0, t)
+            else:
+                if t < t0:
+                    return False
+                t1 = min(t1, t)
+    return t0 <= t1
+
+
+def _segments_cross(
+    a0: tuple[float, float],
+    a1: tuple[float, float],
+    b0: tuple[float, float],
+    b1: tuple[float, float],
+) -> bool:
+    """Return True if two 2D line segments intersect or share an endpoint closely."""
+
+    def _ccw(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    c1, c2 = _ccw(a0, a1, b0), _ccw(a0, a1, b1)
+    c3, c4 = _ccw(b0, b1, a0), _ccw(b0, b1, a1)
+    return (c1 * c2 <= 0.0) and (c3 * c4 <= 0.0)
+
+
+def _linear_dim_text_box(dim: LinearDimension) -> BBox2D:
+    """Approximate 2D paper bbox around a ``LinearDimension``'s text value (not its full line)."""
+    bb = dim.bounding_box_2d()
+    mx, my = 0.5 * (bb[0] + bb[2]), 0.5 * (bb[1] + bb[3])
+    txt = f"{dim.prefix}{dim.text or ''}{dim.suffix}"
+    if dim.tolerance:
+        txt += f" {dim.tolerance}"
+    half_len = max(6.0, 0.5 * len(txt) * dim.font_size * 0.65 + 2.0)
+    if dim.dim_type == DimensionType.VERTICAL:
+        return (bb[0] - 1.0, my - half_len, bb[2] + 1.0, my + half_len)
+    return (mx - half_len, bb[1] - 1.0, mx + half_len, bb[3] + 1.0)
+
+
+def _circle_radius_model(entity: object) -> float | None:
+    """Return the 3D radius (model units) of a cylindrical face or circular edge, if applicable."""
+    if isinstance(entity, bd.Face) and entity.geom_type == bd.GeomType.CYLINDER:
+        return float(BRepAdaptor_Surface(entity.wrapped).Cylinder().Radius())
+    if isinstance(entity, bd.Edge) and entity.geom_type == bd.GeomType.CIRCLE:
+        return float(BRepAdaptor_Curve(entity.wrapped).Circle().Radius())
+    return None
+
+
+def _fcf_attach_point(
+    target_xy: tuple[float, float],
+    pos: tuple[float, float],
+    frame_w: float,
+    frame_h: float,
+) -> tuple[float, float]:
+    """Return the frame leader attachment point matching ``FeatureControlFrame.to_svg``."""
+    x, y = pos
+    tx = target_xy[0]
+    att_x = x if tx < x else (x + frame_w if tx > x + frame_w else x + frame_w / 2.0)
+    return (att_x, y + frame_h / 2.0)
+
+
 def _fcf_position_for_direction(
     target_xy: tuple[float, float],
     dir_x: float,
@@ -410,6 +495,8 @@ def _place_geom_tolerance(
     views: Sequence[SheetView],
     occupancy: SheetOccupancy | None,
     options: PmiProjectionOptions,
+    used_targets: list[tuple[float, float]],
+    placed_leaders: list[tuple[tuple[float, float], tuple[float, float]]],
     report: PmiProjectionReport,
 ) -> None:
     if gt.characteristic is None:
@@ -439,43 +526,133 @@ def _place_geom_tolerance(
         )
     datum_labels = [d.label for d in gt.datum_refs[:3]]
     tol_text = gt.formatted_tolerance()
-    target_xy = view.to_sheet_3d(*pt3)
+    base_xy = view.to_sheet_3d(*pt3)
 
     # Probe actual frame width using the single source of truth on FeatureControlFrame.
     probe = FeatureControlFrame(
         characteristic=gt.characteristic,
         tolerance_value=tol_text,
         datum_refs=datum_labels or None,
-        position=target_xy,
+        position=base_xy,
         frame_height=options.fcf_frame_height,
     )
     _, _, _, _, frame_w = probe._frame_layout()
     frame_h = probe.frame_height
 
-    dirs = radial_leader_directions(target_xy, view)
+    ref = gt.refs[0] if gt.refs else None
+    entity = ref.shape if ref is not None else None
+    circ_r_sheet: float | None = None
+    if (
+        ref is not None
+        and ref.axis is not None
+        and abs(_dot(_view_look_dir(view), _normalize(ref.axis))) > 0.85
+    ):
+        r_model = _circle_radius_model(entity)
+        if r_model is not None and r_model > 1e-6:
+            circ_r_sheet = r_model * view.scale
+
+    if ref is not None and ref.normal is not None and isinstance(entity, bd.Face):
+        out_dx, out_dy = outward_sheet_direction(entity, base_xy, view)
+        out_dir = max(
+            DATUM_DIRECTIONS,
+            key=lambda name: _DIR_VECTORS[name][0] * out_dx + _DIR_VECTORS[name][1] * out_dy,
+        )
+        raw_targets = _datum_target_candidates(base_xy, entity, view, out_dir)
+        # Prefer points clear of already-used FCF targets on the same face.
+        target_candidates = sorted(
+            raw_targets,
+            key=lambda pt: (
+                any(math.hypot(pt[0] - u[0], pt[1] - u[1]) < 6.0 for u in used_targets),
+                pt == base_xy and bool(used_targets),
+            ),
+        )
+    else:
+        target_candidates = [base_xy]
+
+    # Collect leader-obstacle boxes: non-linear annotations + linear dim text zones.
+    leader_blockers: list[BBox2D] = []
+    if occupancy is not None:
+        leader_blockers.extend(occupancy.label_bboxes)
+        for ann in occupancy.sheet.annotations:
+            if isinstance(ann, LinearDimension):
+                leader_blockers.append(_linear_dim_text_box(ann))
+            elif isinstance(ann, (DiameterDimension, RadialDimension)):
+                # Only block the text shelf / outer half of circular dims so an FCF
+                # targeting the same circle can still attach cleanly to its rim.
+                if math.hypot(ann.center[0] - base_xy[0], ann.center[1] - base_xy[1]) > 2.0:
+                    circ_bb = ann.bounding_box_2d()
+                    if circ_bb is not None:
+                        leader_blockers.append(circ_bb)
+            else:
+                other_bb = ann.bounding_box_2d()
+                if other_bb is not None:
+                    leader_blockers.append(other_bb)
+
+    base_dirs = radial_leader_directions(base_xy, view)
+    chosen_target = target_candidates[0]
     best_pos = _fcf_position_for_direction(
-        target_xy, dirs[0][0], dirs[0][1], options.leader_distances[0], frame_w, frame_h
+        chosen_target,
+        base_dirs[0][0],
+        base_dirs[0][1],
+        options.leader_distances[0],
+        frame_w,
+        frame_h,
     )
+    if circ_r_sheet is not None:
+        d_len = math.hypot(base_dirs[0][0], base_dirs[0][1]) or 1.0
+        chosen_target = (
+            base_xy[0] + circ_r_sheet * (base_dirs[0][0] / d_len),
+            base_xy[1] + circ_r_sheet * (base_dirs[0][1] / d_len),
+        )
 
     if occupancy is not None:
         found = False
         for check_own in (True, False):
-            for dist in options.leader_distances:
-                for dx_u, dy_u in dirs:
-                    cand_pos = _fcf_position_for_direction(
-                        target_xy, dx_u, dy_u, dist, frame_w, frame_h
-                    )
-                    cand_bb: BBox2D = (
-                        cand_pos[0],
-                        cand_pos[1],
-                        cand_pos[0] + frame_w,
-                        cand_pos[1] + frame_h,
-                    )
-                    if not occupancy.collides(
-                        cand_bb, ignore_view=view, check_own_view_geom=check_own
-                    ) and bbox_is_linter_clean(cand_bb, occupancy):
-                        best_pos = cand_pos
-                        found = True
+            for check_leader_clean in (True, False):
+                for dist in options.leader_distances:
+                    for cand_base in target_candidates:
+                        dirs = radial_leader_directions(cand_base, view)
+                        for dx_u, dy_u in dirs:
+                            if circ_r_sheet is not None:
+                                u_len = math.hypot(dx_u, dy_u) or 1.0
+                                cand_target = (
+                                    cand_base[0] + circ_r_sheet * (dx_u / u_len),
+                                    cand_base[1] + circ_r_sheet * (dy_u / u_len),
+                                )
+                            else:
+                                cand_target = cand_base
+                            cand_pos = _fcf_position_for_direction(
+                                cand_target, dx_u, dy_u, dist, frame_w, frame_h
+                            )
+                            cand_bb: BBox2D = (
+                                cand_pos[0],
+                                cand_pos[1],
+                                cand_pos[0] + frame_w,
+                                cand_pos[1] + frame_h,
+                            )
+                            if occupancy.collides(
+                                cand_bb, ignore_view=view, check_own_view_geom=check_own
+                            ) or not bbox_is_linter_clean(cand_bb, occupancy):
+                                continue
+                            if check_leader_clean:
+                                att_pt = _fcf_attach_point(cand_target, cand_pos, frame_w, frame_h)
+                                if any(
+                                    _segment_intersects_box(cand_target, att_pt, blk, pad=1.0)
+                                    for blk in leader_blockers
+                                ):
+                                    continue
+                                if any(
+                                    _segments_cross(cand_target, att_pt, l0, l1)
+                                    for l0, l1 in placed_leaders
+                                ):
+                                    continue
+                            chosen_target = cand_target
+                            best_pos = cand_pos
+                            found = True
+                            break
+                        if found:
+                            break
+                    if found:
                         break
                 if found:
                     break
@@ -487,9 +664,13 @@ def _place_geom_tolerance(
         tolerance_value=tol_text,
         datum_refs=datum_labels or None,
         position=best_pos,
-        leader_target=target_xy,
+        leader_target=chosen_target,
         frame_height=options.fcf_frame_height,
         view=view,
+    )
+    used_targets.append(chosen_target)
+    placed_leaders.append(
+        (chosen_target, _fcf_attach_point(chosen_target, best_pos, frame_w, frame_h))
     )
     if occupancy is not None:
         occupancy.register(fcf)
@@ -817,8 +998,18 @@ def project_pmi(
                     report.skipped.append(f"Unsupported dimension '{dim.xcaf_type}'.")
 
         if opts.include_tolerances:
+            used_fcf_targets: list[tuple[float, float]] = []
+            placed_fcf_leaders: list[tuple[tuple[float, float], tuple[float, float]]] = []
             for gt in pmi.geometric_tolerances:
-                _place_geom_tolerance(gt, cand_views, occupancy, opts, report)
+                _place_geom_tolerance(
+                    gt,
+                    cand_views,
+                    occupancy,
+                    opts,
+                    used_fcf_targets,
+                    placed_fcf_leaders,
+                    report,
+                )
 
     if sheet is not None and opts.run_lint:
         report.lint_issues = run_sheet_lint(sheet)

@@ -390,6 +390,33 @@ def test_project_pmi_multiview_lint_and_export(tmp_path: Path) -> None:
                 assert ann.view.view_type in (ViewType.FRONT, ViewType.RIGHT)
             elif ann.characteristic == GDTCharacteristic.POSITION:
                 assert ann.view.view_type == ViewType.TOP
+                # Frame stays outside the TOP view and attaches to the hole circumference.
+                fx1, _fy1, fx2, _fy2 = ann.bounding_box_2d()
+                assert fx1 >= ann.view.max_x or fx2 <= ann.view.min_x
+                hole_xy = ann.view.to_sheet_3d(15.0, 0.0, 0.0)
+                assert ann.leader_target is not None
+                assert math.hypot(
+                    ann.leader_target[0] - hole_xy[0], ann.leader_target[1] - hole_xy[1]
+                ) == pytest.approx(6.0 * ann.view.scale, abs=0.3)
+
+    # Diameter dimension must be centered on the hole axis (15, 0, 0), not its wall.
+    dia_ann = next(a for a in report.projected if isinstance(a, DiameterDimension))
+    assert dia_ann.view is not None
+    expected_hole_xy = dia_ann.view.to_sheet_3d(15.0, 0.0, 0.0)
+    assert dia_ann.center == pytest.approx(expected_hole_xy, abs=0.2)
+
+    # Two FCFs on the same top face must spread onto distinct leader targets.
+    front_fcfs = [
+        a
+        for a in report.projected
+        if isinstance(a, FeatureControlFrame)
+        and a.view is not None
+        and a.view.view_type == ViewType.FRONT
+    ]
+    assert len(front_fcfs) == 2
+    t0, t1 = front_fcfs[0].leader_target, front_fcfs[1].leader_target
+    assert t0 is not None and t1 is not None
+    assert math.hypot(t0[0] - t1[0], t0[1] - t1[1]) >= 5.0
 
     # Verify SVG & DXF export contain GD&T / datum geometry cleanly.
     svg = sheet.to_svg()
