@@ -38,6 +38,12 @@ _ISO_VIEW_TYPES: frozenset[ViewType] = frozenset(
     {ViewType.ISOMETRIC, ViewType.ISOMETRIC_LEFT, ViewType.ISOMETRIC_REAR}
 )
 _DERIVED_VIEW_TYPES: frozenset[ViewType] = frozenset({ViewType.SECTION, ViewType.DETAIL})
+_VIEWER_JS_ASSETS: tuple[str, ...] = (
+    "viewer_math.js",
+    "viewer_webgl.js",
+    "viewer_panzoom.js",
+    "viewer_component.js",
+)
 
 
 @dataclass(frozen=True)
@@ -85,7 +91,7 @@ class SerializedPartMesh:
         }
 
 
-@functools.lru_cache(maxsize=4)
+@functools.lru_cache(maxsize=8)
 def _load_viewer_asset(filename: str) -> str:
     """Load a packaged interactive viewer static asset via ``importlib.resources``."""
     return (
@@ -116,6 +122,21 @@ def _render_theme_token_css() -> str:
         f"  --td-white-accent: {c_white.text_accent};\n"
         f"  --td-white-section: {c_white.line_section};\n"
         "}"
+    )
+
+
+@functools.lru_cache(maxsize=1)
+def _assemble_viewer_script() -> str:
+    """Assemble the zero-dependency ``<techdraw-viewer>`` custom element IIFE bundle."""
+    combined_css = f"{_render_theme_token_css()}\n{_load_viewer_asset('viewer.css')}"
+    css_literal = json.dumps(combined_css, ensure_ascii=True).replace("</", "<\\/")
+    js_sections = "\n\n".join(_load_viewer_asset(name) for name in _VIEWER_JS_ASSETS)
+    return (
+        "(function () {\n"
+        '  "use strict";\n'
+        f"  const TECHDRAW_VIEWER_CSS = {css_literal};\n\n"
+        f"{js_sections}\n"
+        "})();\n"
     )
 
 
@@ -450,7 +471,17 @@ class HTMLRenderer:
         }
 
     @classmethod
-    def render_sheet(
+    def render_viewer_script(cls) -> str:
+        """Return the zero-dependency ``<techdraw-viewer>`` custom element JS bundle.
+
+        Host pages embedding multiple ``<techdraw-viewer>`` elements can include this
+        script once (inline or as a static ``.js`` asset) and call
+        :meth:`render_component` with ``include_script=False`` for each drawing.
+        """
+        return _assemble_viewer_script()
+
+    @classmethod
+    def render_component(
         cls,
         sheet: DrawingSheet,
         theme: Theme | str = Theme.DARK_BLUEPRINT,
@@ -459,10 +490,16 @@ class HTMLRenderer:
         linear_deflection: float = 0.08,
         angular_deflection: float = 0.25,
         crease_angle_deg: float = 20.0,
-        title: str | None = None,
         initial_layout: str = "split",
+        include_script: bool = True,
+        hash_state: bool = False,
     ) -> str:
-        """Render a complete, self-contained HTML5 document string with 2D SVG + 3D WebGL2."""
+        """Render an embeddable ``<techdraw-viewer>`` custom element fragment.
+
+        The returned markup is self-contained, Shadow DOM-encapsulated, and safe to
+        embed multiple times on a single page without DOM ID collisions. Pass
+        ``include_script=False`` when the page already loads :meth:`render_viewer_script`.
+        """
         resolved_theme = Theme.coerce(theme)
         layout_mode = "inspector" if initial_layout == "inspector" else "split"
         svg_inline = _strip_xml_declaration(sheet.to_svg(theme=resolved_theme))
@@ -476,26 +513,60 @@ class HTMLRenderer:
         )
         scene_data["initial_layout"] = layout_mode
 
-        page_title = title or f"{sheet.title_info.drawing_no} — {sheet.title_info.drawing_title}"
-        doc_title_esc = html.escape(page_title)
-        drawing_title_esc = html.escape(sheet.title_info.drawing_title)
-        drawing_no_esc = html.escape(sheet.title_info.drawing_no)
+        drawing_title_esc = html.escape(sheet.title_info.drawing_title, quote=True)
+        drawing_no_esc = html.escape(sheet.title_info.drawing_no, quote=True)
         sheet_dim_badge = f"{sheet.width_mm:.0f} × {sheet.height_mm:.0f} mm"
         scene_json = _escape_json_for_html_script(scene_data)
 
         theme_attr = "iso-white" if resolved_theme == Theme.ISO_WHITE else "dark-blueprint"
         default_shading = "iso" if resolved_theme == Theme.ISO_WHITE else "blueprint"
+        hash_attr = " hash-state" if hash_state else ""
 
+        component_html = (
+            f'<techdraw-viewer theme="{theme_attr}" layout="{layout_mode}" '
+            f'shading="{default_shading}" drawing-title="{drawing_title_esc}" '
+            f'drawing-no="{drawing_no_esc}" sheet-size="{sheet_dim_badge}"{hash_attr}>\n'
+            f'  <script type="application/json" slot="scene">{scene_json}</script>\n'
+            f'  <template slot="sheet">{svg_inline}</template>\n'
+            "</techdraw-viewer>"
+        )
+        if not include_script:
+            return component_html
+        return f"{component_html}\n<script>\n{_assemble_viewer_script()}</script>"
+
+    @classmethod
+    def render_sheet(
+        cls,
+        sheet: DrawingSheet,
+        theme: Theme | str = Theme.DARK_BLUEPRINT,
+        *,
+        shape: Shape[Any] | None = None,
+        linear_deflection: float = 0.08,
+        angular_deflection: float = 0.25,
+        crease_angle_deg: float = 20.0,
+        title: str | None = None,
+        initial_layout: str = "split",
+    ) -> str:
+        """Render a complete, self-contained HTML5 document wrapping ``<techdraw-viewer>``."""
+        resolved_theme = Theme.coerce(theme)
+        theme_attr = "iso-white" if resolved_theme == Theme.ISO_WHITE else "dark-blueprint"
+        page_title = title or f"{sheet.title_info.drawing_no} — {sheet.title_info.drawing_title}"
+        component_markup = cls.render_component(
+            sheet,
+            theme=resolved_theme,
+            shape=shape,
+            linear_deflection=linear_deflection,
+            angular_deflection=angular_deflection,
+            crease_angle_deg=crease_angle_deg,
+            initial_layout=initial_layout,
+            include_script=True,
+            hash_state=True,
+        )
         return _build_html_document(
-            doc_title=doc_title_esc,
-            drawing_title=drawing_title_esc,
-            drawing_no=drawing_no_esc,
-            sheet_dim_badge=sheet_dim_badge,
+            doc_title=html.escape(page_title),
             theme_attr=theme_attr,
-            layout_mode=layout_mode,
-            default_shading=default_shading,
-            svg_inline=svg_inline,
-            scene_json=scene_json,
+            page_bg=THEME_COLORS[resolved_theme].bg,
+            component_markup=component_markup,
         )
 
     @classmethod
@@ -527,6 +598,30 @@ class HTMLRenderer:
         )
         with open(abs_path, "w", encoding="utf-8") as f:
             f.write(html_doc)
+
+
+def render_viewer_component(
+    sheet: DrawingSheet,
+    theme: Theme | str = Theme.DARK_BLUEPRINT,
+    *,
+    shape: Shape[Any] | None = None,
+    linear_deflection: float = 0.08,
+    angular_deflection: float = 0.25,
+    crease_angle_deg: float = 20.0,
+    initial_layout: str = "split",
+    include_script: bool = True,
+) -> str:
+    """Render a DrawingSheet to an embeddable ``<techdraw-viewer>`` web component fragment."""
+    return HTMLRenderer.render_component(
+        sheet,
+        theme=theme,
+        shape=shape,
+        linear_deflection=linear_deflection,
+        angular_deflection=angular_deflection,
+        crease_angle_deg=crease_angle_deg,
+        initial_layout=initial_layout,
+        include_script=include_script,
+    )
 
 
 def render_interactive_html(
@@ -582,24 +677,11 @@ def export_interactive_html(
 def _build_html_document(
     *,
     doc_title: str,
-    drawing_title: str,
-    drawing_no: str,
-    sheet_dim_badge: str,
     theme_attr: str,
-    layout_mode: str,
-    default_shading: str,
-    svg_inline: str,
-    scene_json: str,
+    page_bg: str,
+    component_markup: str,
 ) -> str:
-    """Assemble the standalone HTML5 template (zero external CDN requests)."""
-    css = f"{_render_theme_token_css()}\n{_load_viewer_asset('viewer.css')}"
-    viewer_js = _load_viewer_asset("viewer.js")
-
-    is_split = layout_mode == "split"
-    btn_split_cls = "seg-btn active" if is_split else "seg-btn"
-    btn_insp_cls = "seg-btn active" if not is_split else "seg-btn"
-    ws_layout_cls = "workspace layout-split" if is_split else "workspace layout-inspector"
-
+    """Assemble the standalone HTML5 document wrapping ``<techdraw-viewer>`` (zero external CDN)."""
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="{theme_attr}">
 <head>
@@ -607,147 +689,30 @@ def _build_html_document(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{doc_title}</title>
   <style>
-{css}</style>
+    html, body {{
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: {page_bg};
+    }}
+    techdraw-viewer {{
+      width: 100%;
+      height: 100%;
+    }}
+    techdraw-viewer:not(:defined) {{
+      visibility: hidden;
+      opacity: 0;
+      animation: td-defined-fallback 0.2s 2s forwards;
+    }}
+    @keyframes td-defined-fallback {{
+      to {{ visibility: visible; opacity: 1; }}
+    }}
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand-group">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
-            <polygon points="12,2 21,7 21,17 12,22 3,17 3,7"/>
-            <polyline points="3,7 12,12 21,7"/>
-            <line x1="12" y1="12" x2="12" y2="22"/>
-          </svg>
-        </span>
-        <div class="title-stack">
-          <span class="doc-title">{drawing_title}</span>
-          <span class="doc-meta">
-            <span class="meta-pill">{drawing_no}</span>
-            <span class="meta-sep">·</span>
-            <span>{sheet_dim_badge}</span>
-          </span>
-        </div>
-      </div>
-
-      <div class="toolbar-center">
-        <div class="seg-group" role="group" aria-label="Workspace Layout">
-          <button type="button" id="btn-layout-split" class="{btn_split_cls}" data-layout="split">Sheet + 3D Dock</button>
-          <button type="button" id="btn-layout-inspector" class="{btn_insp_cls}" data-layout="inspector">Expanded 3D Inspector</button>
-        </div>
-
-        <div class="seg-group" role="group" aria-label="3D Shading Mode">
-          <button type="button" class="seg-btn{" active" if default_shading == "blueprint" else ""}" data-shading="blueprint" title="Gooch Blueprint Shading + Glowing Crease Edges">Blueprint</button>
-          <button type="button" class="seg-btn{" active" if default_shading == "iso" else ""}" data-shading="iso" title="Clean Technical Illustration Shading + Ink Edges">ISO Shaded</button>
-          <button type="button" class="seg-btn" data-shading="xray" title="Fresnel Translucent CAD X-Ray Inspection">X-Ray</button>
-          <button type="button" class="seg-btn" data-shading="wireframe" title="3D Hidden-Line Technical Wireframe">Wireframe</button>
-        </div>
-      </div>
-
-      <div class="toolbar-right">
-        <button type="button" id="btn-theme-toggle" class="action-btn theme-btn" title="Switch synchronized 2D + 3D blueprint theme">
-          <span class="theme-dot" aria-hidden="true"></span>
-          <span id="theme-toggle-label">{"ISO White" if theme_attr == "iso-white" else "Dark Blueprint"}</span>
-        </button>
-      </div>
-    </header>
-
-    <main id="workspace" class="{ws_layout_cls}">
-      <section class="pane pane-2d" id="pane-2d" aria-label="2D Technical Blueprint Sheet">
-        <div class="pane-hud hud-top-left">
-          <span class="hud-badge">2D SHEET</span>
-          <div class="mini-btn-group">
-            <button type="button" id="btn-svg-zoom-in" class="mini-btn" title="Zoom in 2D sheet">+</button>
-            <button type="button" id="btn-svg-zoom-out" class="mini-btn" title="Zoom out 2D sheet">−</button>
-            <button type="button" id="btn-svg-fit" class="mini-btn" title="Fit sheet to viewport">Fit</button>
-          </div>
-          <span id="svg-zoom-readout" class="hud-mono">100%</span>
-        </div>
-        <div class="svg-viewport" id="svg-viewport">
-          <div class="svg-stage" id="svg-stage">
-            {svg_inline}
-          </div>
-        </div>
-      </section>
-
-      <div class="split-divider" id="split-divider" role="separator" aria-orientation="vertical" aria-label="Resize panes"></div>
-
-      <section class="pane pane-3d" id="pane-3d" aria-label="Interactive 3D CAD Viewport">
-        <div class="viewport-3d-wrap" id="viewport-3d-wrap">
-          <canvas id="cad-canvas"></canvas>
-
-          <div class="pane-hud hud-top-left">
-            <span class="hud-badge hud-badge-accent">3D CAD</span>
-            <div class="mini-btn-group" role="group" aria-label="Camera Presets">
-              <button type="button" class="mini-btn" data-cam="iso">ISO</button>
-              <button type="button" class="mini-btn" data-cam="front">FRONT</button>
-              <button type="button" class="mini-btn" data-cam="top">TOP</button>
-              <button type="button" class="mini-btn" data-cam="right">RIGHT</button>
-              <button type="button" class="mini-btn" data-cam="reset">RESET</button>
-            </div>
-            <button type="button" id="btn-proj-toggle" class="mini-btn" title="Toggle Perspective / Orthographic projection">PERSP</button>
-          </div>
-
-          <div class="triad-box" aria-hidden="true">
-            <canvas id="triad-canvas" width="72" height="72"></canvas>
-          </div>
-
-          <div class="pane-hud hud-bottom-left" id="hud-3d-status">
-            <span id="hud-part-readout" class="hud-mono">Orbit: drag · Pan: shift+drag · Zoom: scroll</span>
-          </div>
-
-          <div class="webgl-fallback" id="webgl-fallback" hidden>
-            <canvas id="fallback-2d-canvas"></canvas>
-            <div class="fallback-banner" id="fallback-banner">
-              <strong>WebGL2 Unavailable</strong> — Showing software 2D wireframe fallback. Open in a WebGL2-enabled browser for full shaded shaders &amp; live section cuts.
-            </div>
-          </div>
-        </div>
-
-        <aside class="inspector-panel" id="inspector-panel">
-          <div class="control-block">
-            <div class="control-head">
-              <span class="control-title">SECTION PLANE</span>
-              <span id="section-readout" class="hud-mono">OFF</span>
-            </div>
-            <div class="section-row">
-              <div class="mini-btn-group" role="group" aria-label="Section Plane Axis">
-                <button type="button" class="mini-btn active" data-sec-axis="off">OFF</button>
-                <button type="button" class="mini-btn" data-sec-axis="x">X</button>
-                <button type="button" class="mini-btn" data-sec-axis="y">Y</button>
-                <button type="button" class="mini-btn" data-sec-axis="z">Z</button>
-              </div>
-              <button type="button" id="btn-sec-flip" class="mini-btn" title="Flip section cut side" disabled>± Flip</button>
-            </div>
-            <input type="range" id="slider-section" class="cad-slider" min="0" max="100" step="0.5" value="50" disabled aria-label="Section Plane Position">
-          </div>
-
-          <div class="control-block" id="explode-block">
-            <div class="control-head">
-              <span class="control-title">ASSEMBLY EXPLODE</span>
-              <span id="explode-readout" class="hud-mono">0%</span>
-            </div>
-            <input type="range" id="slider-explode" class="cad-slider" min="0" max="100" step="1" value="0" aria-label="Assembly Explode Factor">
-          </div>
-
-          <div class="control-block parts-block">
-            <div class="control-head">
-              <span class="control-title">PARTS &amp; BOM <span id="parts-count-badge" class="count-badge">0</span></span>
-              <div class="mini-btn-group">
-                <button type="button" id="btn-isolate-part" class="mini-btn" disabled title="Isolate selected part">Isolate</button>
-                <button type="button" id="btn-show-all" class="mini-btn" title="Show all parts and clear selection">All</button>
-              </div>
-            </div>
-            <div class="parts-list" id="parts-list" role="listbox" aria-label="Assembly Parts List"></div>
-          </div>
-        </aside>
-      </section>
-    </main>
-  </div>
-
-  <script id="techdraw-scene-data" type="application/json">{scene_json}</script>
-  <script>
-{viewer_js}</script>
+{component_markup}
 </body>
 </html>
 """

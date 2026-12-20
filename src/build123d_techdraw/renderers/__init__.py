@@ -5,6 +5,7 @@ from build123d_techdraw.renderers.html import (
     HTMLRenderer,
     export_interactive_html,
     render_interactive_html,
+    render_viewer_component,
 )
 from build123d_techdraw.renderers.pdf import PDFRenderer
 from build123d_techdraw.renderers.svg import SVGRenderer
@@ -20,4 +21,5 @@ __all__ = [
     "ThemeColors",
     "export_interactive_html",
     "render_interactive_html",
+    "render_viewer_component",
 ]

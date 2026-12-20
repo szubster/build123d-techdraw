@@ -20,6 +20,7 @@
       members:
         - HTMLRenderer
         - render_interactive_html
+        - render_viewer_component
         - export_interactive_html
 
 ::: build123d_techdraw.renderers.theme
