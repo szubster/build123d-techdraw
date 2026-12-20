@@ -15,6 +15,7 @@ from build123d.topology import Shape
 from build123d_techdraw import __version__
 from build123d_techdraw.core.booklet import DrawingBooklet
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
+from build123d_techdraw.core.step_pmi import StepPmiDocument, read_step_pmi
 from build123d_techdraw.core.view import ViewType
 from build123d_techdraw.layout.multiview import (
     FIRST_ANGLE,
@@ -22,9 +23,10 @@ from build123d_techdraw.layout.multiview import (
     MultiviewOptions,
     add_standard_multiview,
 )
+from build123d_techdraw.layout.pmi_projection import PmiProjectionOptions, PmiProjectionReport
 from build123d_techdraw.renderers.theme import Theme
 
-CLITarget: TypeAlias = Shape[Any] | DrawingSheet | DrawingBooklet
+CLITarget: TypeAlias = Shape[Any] | StepPmiDocument | DrawingSheet | DrawingBooklet
 
 _SUPPORTED_FORMATS: tuple[str, ...] = ("pdf", "svg", "dxf")
 _STEP_SUFFIXES: tuple[str, ...] = (".step", ".stp")
@@ -235,18 +237,27 @@ def load_python_target(script_path: Path, var_name: str | None = None) -> CLITar
     )
 
 
-def load_input_target(input_path: Path, var_name: str | None = None) -> CLITarget:
+def load_input_target(
+    input_path: Path,
+    var_name: str | None = None,
+    *,
+    include_pmi: bool = False,
+) -> CLITarget:
     """Load a build123d Python script or STEP file into a :data:`CLITarget`."""
     if not input_path.is_file():
         raise CLIError(f"Input file not found: '{input_path}'.")
 
     suffix = input_path.suffix.lower()
     if suffix == ".py":
+        if include_pmi:
+            raise CLIError("--include-pmi can only be used with STEP (.step / .stp) input files.")
         return load_python_target(input_path, var_name=var_name)
     if suffix in _STEP_SUFFIXES:
         if var_name is not None:
             raise CLIError("--var can only be used with Python (.py) input scripts.")
         try:
+            if include_pmi:
+                return read_step_pmi(input_path)
             return bd.import_step(str(input_path))
         except Exception as exc:
             raise CLIError(f"Failed to import STEP file '{input_path}': {exc}") from exc
@@ -391,6 +402,20 @@ def export_target(
     )
 
 
+def _report_pmi_diagnostics(pmi: StepPmiDocument, report: PmiProjectionReport) -> None:
+    """Print STEP PMI warnings and skipped entity notices to stderr."""
+    if not (pmi.dimensions or pmi.datums or pmi.geometric_tolerances):
+        source = str(pmi.source_path) if pmi.source_path is not None else "STEP input"
+        print(
+            f"[PMI WARNING] No semantic PMI entities found in '{source}'.",
+            file=sys.stderr,
+        )
+    for warning in report.warnings:
+        print(f"[PMI WARNING] {warning}", file=sys.stderr)
+    for skipped in report.skipped:
+        print(f"[PMI SKIPPED] {skipped}", file=sys.stderr)
+
+
 def _run_lint_checks(target: DrawingSheet | DrawingBooklet, *, strict: bool) -> int:
     """Run :func:`run_sheet_lint` across target sheet(s) and return exit code (0 or 2)."""
     sheets = target.sheets if isinstance(target, DrawingBooklet) else [target]
@@ -480,8 +505,20 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument(
         "--auto-dimensions",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Automatically place ISO 129-1 dimensions (default: enabled).",
+        default=None,
+        help=(
+            "Automatically place ISO 129-1 dimensions "
+            "(default: enabled; disabled when --include-pmi is set)."
+        ),
+    )
+    gen.add_argument(
+        "--include-pmi",
+        action="store_true",
+        default=False,
+        help=(
+            "Read STEP AP242 semantic PMI (datums, dimensions, GD&T) and project onto views "
+            "(STEP inputs only; suppresses --auto-dimensions unless explicitly enabled)."
+        ),
     )
     gen.add_argument(
         "--centerlines",
@@ -549,17 +586,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         views = parse_views(args.views) if args.views is not None else None
         output_path, fmt = resolve_output_and_format(args.input, args.output, args.fmt)
 
-        target = load_input_target(args.input, var_name=args.var)
-        if isinstance(target, Shape):
-            render_target: DrawingSheet | DrawingBooklet = build_sheet_from_shape(
-                target,
+        auto_dimensions = (
+            (not args.include_pmi) if args.auto_dimensions is None else args.auto_dimensions
+        )
+
+        target = load_input_target(
+            args.input,
+            var_name=args.var,
+            include_pmi=args.include_pmi,
+        )
+        if isinstance(target, (Shape, StepPmiDocument)):
+            shape = target.shape if isinstance(target, StepPmiDocument) else target
+            sheet = build_sheet_from_shape(
+                shape,
                 args.input,
                 sheet_size=sheet_size,
                 layout=args.layout,
                 scale=scale,
                 views=views,
                 show_hidden=args.hidden,
-                auto_dimensions=args.auto_dimensions,
+                auto_dimensions=auto_dimensions,
                 auto_centerlines=args.centerlines,
                 title=args.title,
                 drawing_no=args.drawing_no,
@@ -569,6 +615,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 finish=args.finish,
                 project=args.project,
             )
+            if isinstance(target, StepPmiDocument):
+                pmi_report = sheet.add_pmi(
+                    target,
+                    options=PmiProjectionOptions(run_lint=False),
+                )
+                _report_pmi_diagnostics(target, pmi_report)
+            render_target: DrawingSheet | DrawingBooklet = sheet
         elif isinstance(target, DrawingSheet):
             _apply_title_overrides(
                 target,
