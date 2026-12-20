@@ -749,12 +749,25 @@ def _place_linear_dimension(
         view, planned, orientation, sides[0], 0
     )
 
+    dim_type = DimensionType.HORIZONTAL if orientation == "horizontal" else DimensionType.VERTICAL
     if occupancy is not None:
         found = False
         for strict in (True, False):
             for side in sides:
                 for tier in range(MAX_STACK_TIERS):
                     s, e, off, bb = dim_tier_candidate(view, planned, orientation, side, tier)
+                    if dim.basic or dim.reference:
+                        bb = LinearDimension(
+                            start=s,
+                            end=e,
+                            offset=off,
+                            dim_type=dim_type,
+                            prefix=prefix,
+                            tolerance=dim.tolerance,
+                            nominal=dim.value,
+                            basic=dim.basic,
+                            reference=dim.reference,
+                        ).bounding_box_2d()
                     if occupancy.collides(bb, ignore_view=view):
                         continue
                     if strict and extension_hits_labels(
@@ -776,7 +789,6 @@ def _place_linear_dimension(
             if found:
                 break
 
-    dim_type = DimensionType.HORIZONTAL if orientation == "horizontal" else DimensionType.VERTICAL
     lin = LinearDimension(
         start=chosen_start,
         end=chosen_end,
@@ -786,6 +798,8 @@ def _place_linear_dimension(
         tolerance=dim.tolerance,
         nominal=dim.value,
         view=view,
+        basic=dim.basic,
+        reference=dim.reference,
     )
     if occupancy is not None:
         lin_bb = lin.bounding_box_2d()
@@ -845,6 +859,8 @@ def _place_circular_dimension(
                         angle_deg=ang,
                         text=explicit_text,
                         tolerance=dim.tolerance,
+                        basic=dim.basic,
+                        reference=dim.reference,
                     )
                     if is_diam
                     else RadialDimension(
@@ -853,6 +869,8 @@ def _place_circular_dimension(
                         angle_deg=ang,
                         text=explicit_text,
                         tolerance=dim.tolerance,
+                        basic=dim.basic,
+                        reference=dim.reference,
                     )
                 )
                 bb = probe.bounding_box_2d()
@@ -876,6 +894,8 @@ def _place_circular_dimension(
             text=explicit_text,
             tolerance=dim.tolerance,
             view=view,
+            basic=dim.basic,
+            reference=dim.reference,
         )
     else:
         ann = RadialDimension(
@@ -885,6 +905,8 @@ def _place_circular_dimension(
             text=explicit_text,
             tolerance=dim.tolerance,
             view=view,
+            basic=dim.basic,
+            reference=dim.reference,
         )
     if occupancy is not None:
         occupancy.register(ann)
@@ -936,6 +958,8 @@ def _place_angular_dimension(
         nominal=dim.value,
         tolerance=dim.tolerance,
         view=chosen_view,
+        basic=dim.basic,
+        reference=dim.reference,
     )
     if occupancy is not None:
         occupancy.register(ang)
@@ -954,7 +978,7 @@ def project_pmi(
     ``run_sheet_lint(sheet)`` when ``options.run_lint`` is True and a sheet is attached.
     """
     opts = options or PmiProjectionOptions()
-    report = PmiProjectionReport(warnings=list(pmi.warnings))
+    report = PmiProjectionReport(skipped=list(pmi.skipped), warnings=list(pmi.warnings))
 
     if isinstance(target, SheetView):
         sheet: DrawingSheet | None = target.sheet
@@ -988,6 +1012,20 @@ def project_pmi(
 
         if opts.include_dimensions:
             for dim in pmi.dimensions:
+                if dim.skip_reason is not None:
+                    report.skipped.append(dim.skip_reason)
+                    continue
+                if dim.basic and dim.reference:
+                    report.skipped.append(
+                        f"Conflicting basic and reference flags on {dim.kind} PMI ({dim.value:g})."
+                    )
+                    continue
+                if (dim.basic or dim.reference) and dim.tolerance is not None:
+                    tag = "basic (TED)" if dim.basic else "reference (auxiliary)"
+                    report.warnings.append(
+                        f"ISO 129-1 {tag} {dim.kind} PMI ({dim.value:g}) carries an individual "
+                        f"tolerance '{dim.tolerance}'; projecting as written."
+                    )
                 if dim.kind in ("linear", "thickness"):
                     _place_linear_dimension(dim, cand_views, all_views, occupancy, opts, report)
                 elif dim.kind in ("diameter", "spherical_diameter", "radius", "spherical_radius"):

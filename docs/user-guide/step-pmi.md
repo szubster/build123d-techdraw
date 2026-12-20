@@ -81,12 +81,16 @@ See the [CLI User Guide](cli.md) for all formatting, layout, and title-block opt
 `PmiProjectionReport` never drops unsupported entities silently:
 
 - `projected`: created `Annotation` instances (`DatumFeatureSymbol`, `FeatureControlFrame`,
-  `LinearDimension`, `DiameterDimension`, `RadialDimension`, `AngularDimension`).
-- `skipped`: entities deferred or invalid (e.g. datum targets, unsupported XCAF dimension types,
-  or ISO 1101 form tolerances illegally referencing datums).
-- `warnings`: non-fatal diagnostics (e.g. >3 datums truncated, rotated view notice).
+  `LinearDimension`, `DiameterDimension`, `RadialDimension`, `AngularDimension`) — including
+  ISO 129-1 boxed TED (`basic=True`) and parenthesized auxiliary (`reference=True`) dimensions
+  decoded from canonical CAx-IF AP242 `'theoretical'` / `'auxiliary'` modifiers
+  (`DESCRIPTIVE_REPRESENTATION_ITEM` and raw STEP `TYPE_QUALIFIER`).
+- `skipped`: entities deferred, ambiguous, or invalid (e.g. datum targets, unsupported XCAF
+  dimension types, non-canonical/ambiguous or conflicting AP242 TED/reference modifiers, or
+  ISO 1101 form tolerances illegally referencing datums).
+- `warnings`: non-fatal diagnostics (e.g. >3 datums truncated, rotated view notice, or ISO 129-1
+  basic/reference dimensions carrying an individual tolerance).
 - `lint_issues`: output of `run_sheet_lint(sheet)` when `run_lint=True`.
 
-Advanced features — boxed TED/basic dimensions, composite/multi-tier FCFs, compound datums
-(`A-B`), datum targets, and graphic-only presentation fallback — are tracked in follow-up tasks
-(`TD-32`–`TD-34`).
+Advanced features — composite/multi-tier FCFs, compound datums (`A-B`), datum targets, and
+graphic-only presentation fallback — are tracked in follow-up tasks (`TD-33`–`TD-34`).

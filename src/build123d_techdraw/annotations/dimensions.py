@@ -59,6 +59,123 @@ def _estimate_text_width(text: str, font_size: float) -> float:
     return len(text) * font_size * _TEXT_CHAR_WIDTH_FACTOR
 
 
+_TED_BOX_PAD_X_FACTOR = 0.32
+_TED_BOX_PAD_X_MIN_MM = 0.8
+_TED_BOX_TOP_FACTOR = 0.96
+_TED_BOX_BOTTOM_FACTOR = 0.30
+_TED_BOX_LINE_GAP_MM = 0.45
+
+
+def _validate_basic_reference(*, basic: bool, reference: bool) -> None:
+    if basic and reference:
+        raise ValueError(
+            "Dimension cannot be both 'basic' (ISO 129-1 TED) and 'reference' (auxiliary)."
+        )
+
+
+def _format_dim_display(text: str, *, reference: bool) -> str:
+    return f"({text})" if reference else text
+
+
+def _ted_box_pad_x(font_size: float) -> float:
+    return max(_TED_BOX_PAD_X_MIN_MM, _TED_BOX_PAD_X_FACTOR * font_size)
+
+
+def _ted_line_offset(
+    base_offset: float, font_size: float, *, basic: bool, centered_y: bool = False
+) -> float:
+    if not basic:
+        return base_offset
+    margin = (
+        0.5 * (_TED_BOX_TOP_FACTOR + _TED_BOX_BOTTOM_FACTOR) * font_size
+        if centered_y
+        else _TED_BOX_BOTTOM_FACTOR * font_size
+    )
+    return max(base_offset, margin + _TED_BOX_LINE_GAP_MM)
+
+
+def _ted_box_rect(
+    x: float,
+    y: float,
+    text: str,
+    font_size: float,
+    *,
+    text_anchor: str = "middle",
+    centered_y: bool = False,
+) -> tuple[float, float, float, float]:
+    text_w = _estimate_text_width(text, font_size)
+    pad_x = _ted_box_pad_x(font_size)
+    offset_x = 0.0 if text_anchor == "start" else (-text_w if text_anchor == "end" else -text_w / 2)
+    bh = (_TED_BOX_TOP_FACTOR + _TED_BOX_BOTTOM_FACTOR) * font_size
+    by = y - bh / 2.0 if centered_y else y - _TED_BOX_TOP_FACTOR * font_size
+    return x + offset_x - pad_x, by, text_w + 2.0 * pad_x, bh
+
+
+def _union_ted_box(
+    base: BBox2D,
+    x: float,
+    y: float,
+    text: str,
+    font_size: float,
+    *,
+    basic: bool,
+    text_anchor: str = "middle",
+    rotate_deg: float | None = None,
+) -> BBox2D:
+    if not basic:
+        return base
+    bx, by, bw, bh = _ted_box_rect(
+        x, y, text, font_size, text_anchor=text_anchor, centered_y=rotate_deg is not None
+    )
+    if rotate_deg is not None and abs(rotate_deg) > 1e-9:
+        rad = math.radians(rotate_deg)
+        cos_a, sin_a = math.cos(rad), math.sin(rad)
+        pts = [
+            (x + (px - x) * cos_a - (py - y) * sin_a, y + (px - x) * sin_a + (py - y) * cos_a)
+            for px, py in ((bx, by), (bx + bw, by), (bx + bw, by + bh), (bx, by + bh))
+        ]
+        ted_bb: BBox2D = (
+            min(p[0] for p in pts),
+            min(p[1] for p in pts),
+            max(p[0] for p in pts),
+            max(p[1] for p in pts),
+        )
+    else:
+        ted_bb = (bx, by, bx + bw, by + bh)
+    return _union_boxes(base, ted_bb)
+
+
+def _dim_text_svg(
+    x: float,
+    y: float,
+    text: str,
+    font_size: float,
+    *,
+    text_anchor: str = "middle",
+    rotate_deg: float | None = None,
+    basic: bool = False,
+) -> str:
+    """Emit ``<text class="dim-text">`` followed by an optional ISO 129-1 TED ``<rect>``."""
+    tf = ""
+    if rotate_deg is not None:
+        rot_str = "-90" if rotate_deg == -90.0 else f"{rotate_deg:.1f}"
+        tf = f' transform="rotate({rot_str} {x:.2f} {y:.2f})"'
+    db = ' dominant-baseline="central"' if (basic and rotate_deg is not None) else ""
+    out = (
+        f'<text x="{x:.2f}" y="{y:.2f}"{tf} class="dim-text" text-anchor="{text_anchor}"'
+        f'{db} font-size="{font_size:.2f}">{html.escape(text)}</text>'
+    )
+    if not basic:
+        return out
+    bx, by, bw, bh = _ted_box_rect(
+        x, y, text, font_size, text_anchor=text_anchor, centered_y=rotate_deg is not None
+    )
+    return (
+        f'{out}<rect x="{bx:.2f}" y="{by:.2f}" width="{bw:.2f}" height="{bh:.2f}"'
+        f'{tf} class="dim-line" stroke-width="0.25" fill="none"/>'
+    )
+
+
 def _text_centre_clear_of_jogs(
     lo: float, hi: float, jogs: list[float], text_len: float, reserve: float
 ) -> float:
@@ -299,7 +416,10 @@ class LinearDimension(Annotation):
         anchor: Any = None,
         anchor1: Any = None,
         anchor2: Any = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if target_or_start is None:
             target_or_start = anchor1 if anchor1 is not None else anchor
         if target2_or_end is None and anchor2 is not None:
@@ -320,6 +440,8 @@ class LinearDimension(Annotation):
         self.tolerance = str(tolerance) if tolerance is not None else None
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.font_size = font_size
         self.arrow_size = arrow_size
         self.direction = direction
@@ -549,6 +671,13 @@ class LinearDimension(Annotation):
         Text sits above a horizontal dimension line and, rotated counter-clockwise, to the left
         of a vertical one, so the band always extends towards smaller paper coordinates.
         """
+        if self.basic:
+            if self.dim_type == DimensionType.VERTICAL:
+                off = _ted_line_offset(1.4, self.font_size, basic=True, centered_y=True)
+                half_h = 0.5 * (_TED_BOX_TOP_FACTOR + _TED_BOX_BOTTOM_FACTOR) * self.font_size
+                return (line_pos - off - half_h, line_pos)
+            off = _ted_line_offset(1.4, self.font_size, basic=True)
+            return (line_pos - off - _TED_BOX_TOP_FACTOR * self.font_size, line_pos)
         return (line_pos - 1.4 - self.font_size, line_pos)
 
     def _line_geometry(self) -> tuple[float, float, float, float] | None:
@@ -631,7 +760,7 @@ class LinearDimension(Annotation):
         full_str = f"{self.prefix}{disp_val}{self.suffix}"
         if self.tolerance:
             full_str += f" {self.tolerance}"
-        return full_str
+        return _format_dim_display(full_str, reference=self.reference)
 
     def _text_overflows(self, dist: float, full_str: str) -> bool:
         """True when the text does not fit between the terminations of a non-narrow dim."""
@@ -639,26 +768,119 @@ class LinearDimension(Annotation):
             return False
         return _estimate_text_width(full_str, self.font_size) + 2.0 > dist
 
+    def _horiz_text_layout(
+        self, left_x: float, right_x: float, full_str: str
+    ) -> tuple[float, str, list[float], float | None]:
+        dist = right_x - left_x
+        if dist < (2.0 * self.arrow_size + 4.0):
+            return (
+                right_x + 6.0 if dist < 8.0 else (left_x + right_x) / 2.0,
+                "start" if dist < 8.0 else "middle",
+                [],
+                None,
+            )
+        jogs = self._jog_positions(left_x, right_x, "X")
+        text_w = _estimate_text_width(full_str, self.font_size)
+        if not jogs and self._text_overflows(dist, full_str):
+            return right_x + 1.5 + text_w / 2.0, "middle", jogs, right_x + text_w + 3.0
+        return (
+            _text_centre_clear_of_jogs(left_x, right_x, jogs, text_w, self.arrow_size),
+            "middle",
+            jogs,
+            None,
+        )
+
+    def _vert_text_layout(
+        self, top_y: float, bottom_y: float, full_str: str
+    ) -> tuple[float, list[float], float | None]:
+        dist = bottom_y - top_y
+        is_narrow = dist < (2.0 * self.arrow_size + 4.0)
+        jogs = [] if is_narrow else self._jog_positions(top_y, bottom_y, "Y")
+        text_w = _estimate_text_width(full_str, self.font_size)
+        if not is_narrow and not jogs and self._text_overflows(dist, full_str):
+            return top_y - 1.5 - text_w / 2.0, jogs, top_y - text_w - 3.0
+        if jogs:
+            return (
+                _text_centre_clear_of_jogs(top_y, bottom_y, jogs, text_w, self.arrow_size),
+                jogs,
+                None,
+            )
+        return (top_y + bottom_y) / 2.0, jogs, None
+
+    def _aligned_text_layout(
+        self, x1: float, y1: float, x2: float, y2: float
+    ) -> tuple[float, float, float, float] | None:
+        dx, dy = x2 - x1, y2 - y1
+        length = math.hypot(dx, dy)
+        if length == 0.0:
+            return None
+        nx, ny = -dy / length, dx / length
+        angle_deg = math.degrees(math.atan2(dy, dx))
+        if angle_deg > 90.0 or angle_deg <= -90.0:
+            angle_deg += 180.0
+        text_off = _ted_line_offset(1.5, self.font_size, basic=self.basic, centered_y=self.basic)
+        mid_x = (x1 + x2) / 2.0 + nx * (self.offset + text_off)
+        mid_y = (y1 + y2) / 2.0 + ny * (self.offset + text_off)
+        return mid_x, mid_y, angle_deg, length
+
     def bounding_box_2d(self) -> BBox2D:
         x1, y1 = self.start
         x2, y2 = self.end
         if self.dim_type == DimensionType.HORIZONTAL:
             dim_y = (y1 + y2) / 2.0 + self.offset
-            hi_x = max(x1, x2)
-            dist = hi_x - min(x1, x2)
+            left_x, right_x = min(x1, x2), max(x1, x2)
+            dist = right_x - left_x
             full_str = self._full_text(dist)
-            if not self.has_break and self._text_overflows(dist, full_str):
-                hi_x += _estimate_text_width(full_str, self.font_size) + 3.0
-            return (min(x1, x2), dim_y - 3.5, hi_x, dim_y + 2.0)
+            hi_x = right_x + (
+                _estimate_text_width(full_str, self.font_size) + 3.0
+                if not self.has_break and self._text_overflows(dist, full_str)
+                else 0.0
+            )
+            base_bb: BBox2D = (left_x, dim_y - 3.5, hi_x, dim_y + 2.0)
+            if not self.basic:
+                return base_bb
+            text_x, text_anchor, _, _ = self._horiz_text_layout(left_x, right_x, full_str)
+            text_y = dim_y - _ted_line_offset(1.2, self.font_size, basic=True)
+            return _union_ted_box(
+                base_bb,
+                text_x,
+                text_y,
+                full_str,
+                self.font_size,
+                basic=True,
+                text_anchor=text_anchor,
+            )
         if self.dim_type == DimensionType.VERTICAL:
             dim_x = (x1 + x2) / 2.0 + self.offset
-            lo_y = min(y1, y2)
-            dist = max(y1, y2) - lo_y
+            top_y, bottom_y = min(y1, y2), max(y1, y2)
+            dist = bottom_y - top_y
             full_str = self._full_text(dist)
-            if not self.has_break and self._text_overflows(dist, full_str):
-                lo_y -= _estimate_text_width(full_str, self.font_size) + 3.0
-            return (dim_x - 3.5, lo_y, dim_x + 2.0, max(y1, y2))
-        return (min(x1, x2) - 2.0, min(y1, y2) - 2.0, max(x1, x2) + 2.0, max(y1, y2) + 2.0)
+            lo_y = top_y - (
+                _estimate_text_width(full_str, self.font_size) + 3.0
+                if not self.has_break and self._text_overflows(dist, full_str)
+                else 0.0
+            )
+            base_bb = (dim_x - 3.5, lo_y, dim_x + 2.0, bottom_y)
+            if not self.basic:
+                return base_bb
+            mid_y, _, _ = self._vert_text_layout(top_y, bottom_y, full_str)
+            text_x = dim_x - _ted_line_offset(1.4, self.font_size, basic=True, centered_y=True)
+            return _union_ted_box(
+                base_bb, text_x, mid_y, full_str, self.font_size, basic=True, rotate_deg=-90.0
+            )
+        base_bb = (min(x1, x2) - 2.0, min(y1, y2) - 2.0, max(x1, x2) + 2.0, max(y1, y2) + 2.0)
+        if self.basic and (aligned := self._aligned_text_layout(x1, y1, x2, y2)) is not None:
+            tx, ty, angle_deg, length = aligned
+            return _union_ted_box(
+                base_bb,
+                tx,
+                ty,
+                self._full_text(length),
+                self.font_size,
+                basic=True,
+                rotate_deg=angle_deg,
+            )
+        return base_bb
 
     def to_svg(self) -> str:
         if not self.resolved and self.target is not None:
@@ -677,47 +899,32 @@ class LinearDimension(Annotation):
             dim_y = base_y + self.offset
             dist = right_x - left_x
 
-            disp_val = self.text if self.text is not None else format_dimension_value(dist)
-            full_str = f"{self.prefix}{disp_val}{self.suffix}"
-            if self.tolerance:
-                full_str += f" {self.tolerance}"
+            full_str = self._full_text(dist)
 
             gap_dir = 1.0 if self.offset >= 0 else -1.0
             ext_y_start = base_y + gap_dir * ext_gap
             ext_y_end = dim_y + gap_dir * ext_overshoot
 
-            is_narrow = dist < (2.0 * self.arrow_size + 4.0)
-            if is_narrow:
+            text_x, text_anchor, jogs, run_end = self._horiz_text_layout(left_x, right_x, full_str)
+            text_y = dim_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
+            if dist < (2.0 * self.arrow_size + 4.0):
                 arrow_elems = [
                     f'<line x1="{left_x - 5.0:.2f}" y1="{dim_y:.2f}" x2="{left_x:.2f}" y2="{dim_y:.2f}" class="dim-line" stroke-width="0.3"/>',
                     render_arrowhead(left_x, dim_y, 1.0, 0.0, length=self.arrow_size),
                     f'<line x1="{right_x:.2f}" y1="{dim_y:.2f}" x2="{right_x + 5.0:.2f}" y2="{dim_y:.2f}" class="dim-line" stroke-width="0.3"/>',
                     render_arrowhead(right_x, dim_y, -1.0, 0.0, length=self.arrow_size),
                 ]
-                text_x = right_x + 6.0 if dist < 8.0 else (left_x + right_x) / 2.0
-                text_anchor = "start" if dist < 8.0 else "middle"
-                text_elem = f'<text x="{text_x:.2f}" y="{dim_y - 1.2:.2f}" class="dim-text" text-anchor="{text_anchor}" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>'
-                jogs: list[float] = []
             else:
-                jogs = self._jog_positions(left_x, right_x, "X")
                 arrow_elems = [
                     render_arrowhead(left_x, dim_y, -1.0, 0.0, length=self.arrow_size),
                     render_arrowhead(right_x, dim_y, 1.0, 0.0, length=self.arrow_size),
                 ]
-                text_w = _estimate_text_width(full_str, self.font_size)
-                if not jogs and self._text_overflows(dist, full_str):
+                if run_end is not None:
                     # ISO 129-1: text too long for the space goes on an extension of the
                     # dimension line beyond the right-hand termination.
-                    run_end = right_x + text_w + 3.0
                     arrow_elems.append(
                         f'<line x1="{right_x:.2f}" y1="{dim_y:.2f}" x2="{run_end:.2f}" y2="{dim_y:.2f}" class="dim-line" stroke-width="0.3"/>'
                     )
-                    text_x = right_x + 1.5 + text_w / 2.0
-                else:
-                    text_x = _text_centre_clear_of_jogs(
-                        left_x, right_x, jogs, text_w, self.arrow_size
-                    )
-                text_elem = f'<text x="{text_x:.2f}" y="{dim_y - 1.2:.2f}" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>'
 
             # Dimension line
             if jogs:
@@ -744,7 +951,14 @@ class LinearDimension(Annotation):
                 # Dimension line
                 dim_line_elem,
                 *arrow_elems,
-                text_elem,
+                _dim_text_svg(
+                    text_x,
+                    text_y,
+                    full_str,
+                    self.font_size,
+                    text_anchor=text_anchor,
+                    basic=self.basic,
+                ),
             ]
             return "".join(elements)
 
@@ -756,18 +970,14 @@ class LinearDimension(Annotation):
             dim_x = base_x + self.offset
             dist = bottom_y - top_y
 
-            disp_val = self.text if self.text is not None else format_dimension_value(dist)
-            full_str = f"{self.prefix}{disp_val}{self.suffix}"
-            if self.tolerance:
-                full_str += f" {self.tolerance}"
+            full_str = self._full_text(dist)
 
             gap_dir = 1.0 if self.offset >= 0 else -1.0
             ext_x_start = base_x + gap_dir * ext_gap
             ext_x_end = dim_x + gap_dir * ext_overshoot
 
-            mid_y = (top_y + bottom_y) / 2.0
-            is_narrow = dist < (2.0 * self.arrow_size + 4.0)
-            if is_narrow:
+            mid_y, jogs, run_end = self._vert_text_layout(top_y, bottom_y, full_str)
+            if dist < (2.0 * self.arrow_size + 4.0):
                 arrow_elems = [
                     f'<line x1="{dim_x:.2f}" y1="{top_y - 5.0:.2f}" x2="{dim_x:.2f}" y2="{top_y:.2f}" class="dim-line" stroke-width="0.3"/>',
                     render_arrowhead(dim_x, top_y, 0.0, 1.0, length=self.arrow_size),
@@ -779,24 +989,12 @@ class LinearDimension(Annotation):
                     render_arrowhead(dim_x, top_y, 0.0, -1.0, length=self.arrow_size),
                     render_arrowhead(dim_x, bottom_y, 0.0, 1.0, length=self.arrow_size),
                 ]
+                if run_end is not None:
+                    arrow_elems.append(
+                        f'<line x1="{dim_x:.2f}" y1="{run_end:.2f}" x2="{dim_x:.2f}" y2="{top_y:.2f}" class="dim-line" stroke-width="0.3"/>'
+                    )
 
-            jogs = [] if is_narrow else self._jog_positions(top_y, bottom_y, "Y")
-            if not is_narrow and not jogs and self._text_overflows(dist, full_str):
-                # Text too long for the space: on an extension beyond the upper termination.
-                text_w = _estimate_text_width(full_str, self.font_size)
-                run_end = top_y - text_w - 3.0
-                arrow_elems.append(
-                    f'<line x1="{dim_x:.2f}" y1="{run_end:.2f}" x2="{dim_x:.2f}" y2="{top_y:.2f}" class="dim-line" stroke-width="0.3"/>'
-                )
-                mid_y = top_y - 1.5 - text_w / 2.0
             if jogs:
-                mid_y = _text_centre_clear_of_jogs(
-                    top_y,
-                    bottom_y,
-                    jogs,
-                    _estimate_text_width(full_str, self.font_size),
-                    self.arrow_size,
-                )
                 jw, jh = 2.5, _JOG_HALF_WIDTH_MM
                 v_parts: list[str] = []
                 seg_start = top_y
@@ -813,6 +1011,9 @@ class LinearDimension(Annotation):
             else:
                 dim_line_elem = f'<line x1="{dim_x:.2f}" y1="{top_y:.2f}" x2="{dim_x:.2f}" y2="{bottom_y:.2f}" class="dim-line" stroke-width="0.3"/>'
 
+            text_x = dim_x - _ted_line_offset(
+                1.4, self.font_size, basic=self.basic, centered_y=self.basic
+            )
             elements = [
                 # Extension lines
                 f'<line x1="{ext_x_start:.2f}" y1="{top_y:.2f}" x2="{ext_x_end:.2f}" y2="{top_y:.2f}" class="dim-line" stroke-width="0.25"/>',
@@ -821,32 +1022,27 @@ class LinearDimension(Annotation):
                 dim_line_elem,
                 *arrow_elems,
                 # Rotated dimension text
-                f'<text x="{dim_x - 1.4:.2f}" y="{mid_y:.2f}" transform="rotate(-90 {dim_x - 1.4:.2f} {mid_y:.2f})" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>',
+                _dim_text_svg(
+                    text_x, mid_y, full_str, self.font_size, rotate_deg=-90.0, basic=self.basic
+                ),
             ]
             return "".join(elements)
 
         else:
             # General aligned dimension along arbitrary vector
-            dx = x2 - x1
-            dy = y2 - y1
-            length = math.hypot(dx, dy)
-            if length == 0.0:
+            aligned = self._aligned_text_layout(x1, y1, x2, y2)
+            if aligned is None:
                 return ""
-            ux = dx / length
-            uy = dy / length
-            # Perpendicular normal
-            nx = -uy
-            ny = ux
+            text_x, text_y, angle_deg, length = aligned
+            ux, uy = (x2 - x1) / length, (y2 - y1) / length
+            nx, ny = -uy, ux
 
             dim_x1 = x1 + nx * self.offset
             dim_y1 = y1 + ny * self.offset
             dim_x2 = x2 + nx * self.offset
             dim_y2 = y2 + ny * self.offset
 
-            disp_val = self.text if self.text is not None else format_dimension_value(length)
-            full_str = f"{self.prefix}{disp_val}{self.suffix}"
-            if self.tolerance:
-                full_str += f" {self.tolerance}"
+            full_str = self._full_text(length)
 
             gap_dir = 1.0 if self.offset >= 0 else -1.0
             ext1_start_x = x1 + nx * gap_dir * ext_gap
@@ -859,17 +1055,6 @@ class LinearDimension(Annotation):
             ext2_end_x = dim_x2 + nx * gap_dir * ext_overshoot
             ext2_end_y = dim_y2 + ny * gap_dir * ext_overshoot
 
-            mid_x = (dim_x1 + dim_x2) / 2.0
-            mid_y = (dim_y1 + dim_y2) / 2.0
-            angle_deg = math.degrees(math.atan2(dy, dx))
-            # Keep text readable (never upside down)
-            if angle_deg > 90.0 or angle_deg <= -90.0:
-                angle_deg += 180.0
-
-            text_offset_dist = 1.5
-            text_x = mid_x + nx * text_offset_dist
-            text_y = mid_y + ny * text_offset_dist
-
             elements = [
                 # Extension lines
                 f'<line x1="{ext1_start_x:.2f}" y1="{ext1_start_y:.2f}" x2="{ext1_end_x:.2f}" y2="{ext1_end_y:.2f}" class="dim-line" stroke-width="0.25"/>',
@@ -880,7 +1065,9 @@ class LinearDimension(Annotation):
                 render_arrowhead(dim_x1, dim_y1, -ux, -uy, length=self.arrow_size),
                 render_arrowhead(dim_x2, dim_y2, ux, uy, length=self.arrow_size),
                 # Aligned text
-                f'<text x="{text_x:.2f}" y="{text_y:.2f}" transform="rotate({angle_deg:.1f} {text_x:.2f} {text_y:.2f})" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>',
+                _dim_text_svg(
+                    text_x, text_y, full_str, self.font_size, rotate_deg=angle_deg, basic=self.basic
+                ),
             ]
             return "".join(elements)
 
@@ -905,13 +1092,18 @@ class RadialDimension(Annotation):
         view: SheetView | None = None,
         *,
         anchor: Any = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if target_or_center is None and anchor is not None:
             target_or_center = anchor
 
         self.angle_deg = angle_deg
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.nominal = nominal
         self._explicit_text = text is not None or nominal is not None
         self._last_auto_text: str | None = None
@@ -1008,7 +1200,7 @@ class RadialDimension(Annotation):
         full_str = f"{self.prefix}{disp_val}{self.suffix}"
         if self.tolerance:
             full_str += f" {self.tolerance}"
-        return full_str
+        return _format_dim_display(full_str, reference=self.reference)
 
     def _layout(
         self,
@@ -1029,31 +1221,46 @@ class RadialDimension(Annotation):
         shelf_x = elbow_x + shelf_dir * self.shelf_length
         full_str = self._display_text()
         text_w = _estimate_text_width(full_str, self.font_size)
-        far_x = elbow_x + shelf_dir * max(self.shelf_length, 2.0 + text_w)
+        extra_w = 2.0 * _ted_box_pad_x(self.font_size) if self.basic else 0.0
+        far_x = elbow_x + shelf_dir * max(self.shelf_length, 2.0 + text_w + extra_w)
         text_anchor = "start" if shelf_dir > 0 else "end"
         text_x = elbow_x + (2.0 if shelf_dir > 0 else -2.0)
         return (arc_x, arc_y, elbow_x, elbow_y, shelf_x, far_x, text_x, ux, uy, text_anchor)
 
     def bounding_box_2d(self) -> BBox2D:
-        arc_x, arc_y, elbow_x, elbow_y, _shelf_x, far_x, _tx, _ux, _uy, _ta = self._layout()
+        arc_x, arc_y, elbow_x, elbow_y, _shelf_x, far_x, text_x, _ux, _uy, text_anchor = (
+            self._layout()
+        )
         xs = [arc_x, elbow_x, far_x]
         ys = [arc_y, elbow_y - 1.2 - self.font_size, elbow_y]
-        return (min(xs), min(ys), max(xs), max(ys))
+        text_y = elbow_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
+        return _union_ted_box(
+            (min(xs), min(ys), max(xs), max(ys)),
+            text_x,
+            text_y,
+            self._display_text(),
+            self.font_size,
+            basic=self.basic,
+            text_anchor=text_anchor,
+        )
 
     def to_svg(self) -> str:
         arc_x, arc_y, elbow_x, elbow_y, shelf_x, _far_x, text_x, ux, uy, text_anchor = (
             self._layout()
         )
-        full_str = self._display_text()
-        text_y = elbow_y - 1.2
+        text_y = elbow_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
 
         elements = [
-            # Leader line from arc to elbow and shelf
             f'<polyline points="{arc_x:.2f},{arc_y:.2f} {elbow_x:.2f},{elbow_y:.2f} {shelf_x:.2f},{elbow_y:.2f}" class="dim-line" stroke-width="0.3" fill="none"/>',
-            # Arrowhead touching the arc
             render_arrowhead(arc_x, arc_y, -ux, -uy, length=self.arrow_size),
-            # Text
-            f'<text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="{text_anchor}" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>',
+            _dim_text_svg(
+                text_x,
+                text_y,
+                self._display_text(),
+                self.font_size,
+                text_anchor=text_anchor,
+                basic=self.basic,
+            ),
         ]
         return f'<g class="radial-dim">{"".join(elements)}</g>'
 
@@ -1078,13 +1285,18 @@ class DiameterDimension(Annotation):
         view: SheetView | None = None,
         *,
         anchor: Any = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if target_or_center is None and anchor is not None:
             target_or_center = anchor
 
         self.angle_deg = angle_deg
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.nominal = nominal
         self._explicit_text = text is not None or nominal is not None
         self._last_auto_text: str | None = None
@@ -1189,7 +1401,7 @@ class DiameterDimension(Annotation):
         full_str = f"{self.prefix}{disp_val}{self.suffix}"
         if self.tolerance:
             full_str += f" {self.tolerance}"
-        return full_str
+        return _format_dim_display(full_str, reference=self.reference)
 
     def _direction(self) -> tuple[float, float]:
         rad = math.radians(self.angle_deg)
@@ -1203,13 +1415,18 @@ class DiameterDimension(Annotation):
         elbow_x = cx + ux * reach
         elbow_y = cy + uy * reach
         shelf_dir = 1.0 if ux >= 0 else -1.0
-        text_w = _estimate_text_width(self._display_text(), self.font_size)
-        far_x = elbow_x + shelf_dir * max(self.shelf_length, 2.0 + text_w)
-        box = (
-            min(elbow_x, far_x),
-            elbow_y - 1.2 - self.font_size,
-            max(elbow_x, far_x),
-            elbow_y,
+        full_str = self._display_text()
+        text_w = _estimate_text_width(full_str, self.font_size)
+        extra_w = 2.0 * _ted_box_pad_x(self.font_size) if self.basic else 0.0
+        far_x = elbow_x + shelf_dir * max(self.shelf_length, 2.0 + text_w + extra_w)
+        box = _union_ted_box(
+            (min(elbow_x, far_x), elbow_y - 1.2 - self.font_size, max(elbow_x, far_x), elbow_y),
+            elbow_x + (2.0 if shelf_dir > 0 else -2.0),
+            elbow_y - _ted_line_offset(1.2, self.font_size, basic=self.basic),
+            full_str,
+            self.font_size,
+            basic=self.basic,
+            text_anchor="start" if shelf_dir > 0 else "end",
         )
         shelf_x = elbow_x + shelf_dir * self.shelf_length
         return elbow_x, elbow_y, shelf_x, box
@@ -1253,6 +1470,7 @@ class DiameterDimension(Annotation):
             self.diameter,
             self.angle_deg,
             self._display_text(),
+            self.basic,
             view.center_x,
             view.center_y,
             view.scale,
@@ -1331,18 +1549,16 @@ class DiameterDimension(Annotation):
 
         text_anchor = "start" if shelf_dir > 0 else "end"
         text_x = elbow_x + (2.0 if shelf_dir > 0 else -2.0)
-        text_y = elbow_y - 1.2
+        text_y = elbow_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
 
         elements = [
-            # Diametral line through circle
             f'<line x1="{p1_x:.2f}" y1="{p1_y:.2f}" x2="{p2_x:.2f}" y2="{p2_y:.2f}" class="dim-line" stroke-width="0.3"/>',
-            # Leader to shelf
             f'<polyline points="{p2_x:.2f},{p2_y:.2f} {elbow_x:.2f},{elbow_y:.2f} {shelf_x:.2f},{elbow_y:.2f}" class="dim-line" stroke-width="0.3" fill="none"/>',
-            # Dual arrowheads inside circle
             render_arrowhead(p1_x, p1_y, -ux, -uy, length=self.arrow_size),
             render_arrowhead(p2_x, p2_y, ux, uy, length=self.arrow_size),
-            # Text
-            f'<text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="{text_anchor}" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>',
+            _dim_text_svg(
+                text_x, text_y, full_str, self.font_size, text_anchor=text_anchor, basic=self.basic
+            ),
         ]
         return f'<g class="diameter-dim">{"".join(elements)}</g>'
 
@@ -1377,7 +1593,10 @@ class HalfDiameterDimension(Annotation):
         view: SheetView | None = None,
         *,
         anchor: Any = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if target is None and anchor is not None:
             target = anchor
 
@@ -1388,6 +1607,8 @@ class HalfDiameterDimension(Annotation):
         self.past_centerline = float(past_centerline)
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.nominal = nominal
         self._explicit_diameter = diameter is not None
         self._explicit_text = text is not None or nominal is not None
@@ -1693,12 +1914,14 @@ class HalfDiameterDimension(Annotation):
         full_str = f"{eff_prefix}{disp_val}{self.suffix}"
         if self.tolerance:
             full_str += f" {self.tolerance}"
-        return full_str
+        return _format_dim_display(full_str, reference=self.reference)
 
     def _line_span_1d(self) -> tuple[float, float, float]:
         """Return ``(edge_coord, end_coord, text_coord)`` along the measurement axis."""
         full_str = self._display_string()
-        text_w = _estimate_text_width(full_str, self.font_size)
+        text_w = _estimate_text_width(full_str, self.font_size) + (
+            2.0 * _ted_box_pad_x(self.font_size) if self.basic else 0.0
+        )
         if self.resolved_orientation == "vertical":
             edge_c = self.feature_point[1]
         else:
@@ -1724,14 +1947,33 @@ class HalfDiameterDimension(Annotation):
         return edge_c, end_c, text_c
 
     def bounding_box_2d(self) -> BBox2D:
-        edge_c, end_c, _ = self._line_span_1d()
+        edge_c, end_c, text_c = self._line_span_1d()
         if self.resolved_orientation == "vertical":
             dim_x = self.dim_coord
             lo_y, hi_y = min(edge_c, end_c), max(edge_c, end_c)
-            return (dim_x - 4.5, lo_y - 1.0, dim_x + 2.0, hi_y + 1.0)
+            tx = dim_x - _ted_line_offset(
+                1.4, self.font_size, basic=self.basic, centered_y=self.basic
+            )
+            return _union_ted_box(
+                (dim_x - 4.5, lo_y - 1.0, dim_x + 2.0, hi_y + 1.0),
+                tx,
+                text_c,
+                self._display_string(),
+                self.font_size,
+                basic=self.basic,
+                rotate_deg=-90.0,
+            )
         dim_y = self.dim_coord
         lo_x, hi_x = min(edge_c, end_c), max(edge_c, end_c)
-        return (lo_x - 1.0, dim_y - 4.5, hi_x + 1.0, dim_y + 2.0)
+        ty = dim_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
+        return _union_ted_box(
+            (lo_x - 1.0, dim_y - 4.5, hi_x + 1.0, dim_y + 2.0),
+            text_c,
+            ty,
+            self._display_string(),
+            self.font_size,
+            basic=self.basic,
+        )
 
     def to_svg(self) -> str:
         if not self.resolved and self.target is not None:
@@ -1765,11 +2007,13 @@ class HalfDiameterDimension(Annotation):
             # Single arrowhead at the feature contour
             elements.append(render_arrowhead(dim_x, edge_y, 0.0, side_sign, length=self.arrow_size))
             # ISO 3098 aligned text reading from the right
-            tx = dim_x - 1.4
+            tx = dim_x - _ted_line_offset(
+                1.4, self.font_size, basic=self.basic, centered_y=self.basic
+            )
             elements.append(
-                f'<text x="{tx:.2f}" y="{text_c:.2f}" transform="rotate(-90 {tx:.2f} {text_c:.2f})" '
-                f'class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">'
-                f"{html.escape(full_str)}</text>"
+                _dim_text_svg(
+                    tx, text_c, full_str, self.font_size, rotate_deg=-90.0, basic=self.basic
+                )
             )
         else:
             edge_x, edge_y = edge_c, self.feature_point[1]
@@ -1794,11 +2038,8 @@ class HalfDiameterDimension(Annotation):
             # Single arrowhead at the feature contour
             elements.append(render_arrowhead(edge_x, dim_y, side_sign, 0.0, length=self.arrow_size))
             # ISO 3098 upright text above dimension line
-            ty = dim_y - 1.2
-            elements.append(
-                f'<text x="{text_c:.2f}" y="{ty:.2f}" class="dim-text" text-anchor="middle" '
-                f'font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>'
-            )
+            ty = dim_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
+            elements.append(_dim_text_svg(text_c, ty, full_str, self.font_size, basic=self.basic))
 
         return f'<g class="half-diameter-dim">{"".join(elements)}</g>'
 
@@ -1825,7 +2066,10 @@ class AngularDimension(Annotation):
         *,
         anchor1: Any = None,
         anchor2: Any = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if target1 is None and anchor1 is not None:
             target1 = anchor1
         if target2 is None and anchor2 is not None:
@@ -1834,6 +2078,8 @@ class AngularDimension(Annotation):
         self.radius = radius
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.arrow_size = arrow_size
         self.font_size = font_size
         self.tolerance = str(tolerance) if tolerance is not None else None
@@ -1924,7 +2170,7 @@ class AngularDimension(Annotation):
         full_str = f"{self.prefix}{disp_val}"
         if self.tolerance:
             full_str += f" {self.tolerance}"
-        return full_str
+        return _format_dim_display(full_str, reference=self.reference)
 
     def bounding_box_2d(self) -> BBox2D:
         cx, cy = self.apex
@@ -1952,10 +2198,18 @@ class AngularDimension(Annotation):
         text_r = r + 3.0
         text_x = cx + text_r * math.cos(mid_rad)
         text_y = cy - text_r * math.sin(mid_rad)
-        text_w = _estimate_text_width(self._display_text(diff), self.font_size)
+        full_str = self._display_text(diff)
+        text_w = _estimate_text_width(full_str, self.font_size)
         xs.extend((text_x - text_w / 2.0, text_x + text_w / 2.0))
         ys.extend((text_y - self.font_size, text_y + 0.5))
-        return (min(xs), min(ys), max(xs), max(ys))
+        return _union_ted_box(
+            (min(xs), min(ys), max(xs), max(ys)),
+            text_x,
+            text_y,
+            full_str,
+            self.font_size,
+            basic=self.basic,
+        )
 
     def to_svg(self) -> str:
         cx, cy = self.apex
@@ -2005,7 +2259,7 @@ class AngularDimension(Annotation):
             f'<path d="{arc_d}" class="dim-line" stroke-width="0.3" fill="none"/>',
             render_arrowhead(p1_x, p1_y, -t1_x, -t1_y, length=self.arrow_size),
             render_arrowhead(p2_x, p2_y, -t2_x, -t2_y, length=self.arrow_size),
-            f'<text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>',
+            _dim_text_svg(text_x, text_y, full_str, self.font_size, basic=self.basic),
         ]
         return f'<g class="angular-dim">{"".join(elements)}</g>'
 
@@ -2027,7 +2281,10 @@ class OrdinateDimension(Annotation):
         *,
         anchor: Any = None,
         group: OrdinateDimensionGroup | None = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if target is None and anchor is not None:
             target = anchor
 
@@ -2041,6 +2298,8 @@ class OrdinateDimension(Annotation):
         self.font_size = font_size
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.view = view
         self.target = target
         self.point = (0.0, 0.0)
@@ -2099,7 +2358,10 @@ class OrdinateDimension(Annotation):
         scale = self.view.scale if self.view and self.view.scale else 1.0
         coord = px if self.direction == "horizontal" else py
         coord_val = abs(coord - self.datum_coord) / scale
-        return f"{self.prefix}{format_dimension_value(coord_val)}{self.suffix}"
+        return _format_dim_display(
+            f"{self.prefix}{format_dimension_value(coord_val)}{self.suffix}",
+            reference=self.reference,
+        )
 
     def bounding_box_2d(self) -> BBox2D:
         px, py = self.point
@@ -2108,16 +2370,34 @@ class OrdinateDimension(Annotation):
         if self.direction == "horizontal":
             end_y = py - self.extension_length
             text_x = px + self.jog
-            text_y = end_y - 1.2
+            text_y = end_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
             xs = [px, text_x - text_w / 2.0, text_x + text_w / 2.0]
             ys = [py, end_y, text_y - self.font_size, text_y + 0.5]
-        else:
-            end_x = px - self.extension_length
-            text_y = py + self.jog
-            text_x = end_x - 1.5
-            xs = [px, end_x, text_x - text_w, text_x]
-            ys = [py, text_y + 1.0 - self.font_size, text_y + 1.5]
-        return (min(xs), min(ys), max(xs), max(ys))
+            return _union_ted_box(
+                (min(xs), min(ys), max(xs), max(ys)),
+                text_x,
+                text_y,
+                disp_str,
+                self.font_size,
+                basic=self.basic,
+            )
+        end_x = px - self.extension_length
+        text_y = py + self.jog
+        x_off = (
+            max(1.5, _ted_box_pad_x(self.font_size) + _TED_BOX_LINE_GAP_MM) if self.basic else 1.5
+        )
+        text_x = end_x - x_off
+        xs = [px, end_x, text_x - text_w, text_x]
+        ys = [py, text_y + 1.0 - self.font_size, text_y + 1.5]
+        return _union_ted_box(
+            (min(xs), min(ys), max(xs), max(ys)),
+            text_x,
+            text_y + 1.0,
+            disp_str,
+            self.font_size,
+            basic=self.basic,
+            text_anchor="end",
+        )
 
     def to_svg(self) -> str:
         px, py = self.point
@@ -2131,10 +2411,11 @@ class OrdinateDimension(Annotation):
             else:
                 pts = f"{px:.2f},{py:.2f} {px:.2f},{end_y:.2f}"
                 text_x = px
-            text_y = end_y - 1.2
+            text_y = end_y - _ted_line_offset(1.2, self.font_size, basic=self.basic)
+            text_svg = _dim_text_svg(text_x, text_y, disp_str, self.font_size, basic=self.basic)
             return f"""<g class="ordinate-dim">
                 <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
-                <text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(disp_str)}</text>
+                {text_svg}
             </g>"""
         end_x = px - self.extension_length
         if self.jog != 0.0:
@@ -2144,10 +2425,20 @@ class OrdinateDimension(Annotation):
         else:
             pts = f"{px:.2f},{py:.2f} {end_x:.2f},{py:.2f}"
             text_y = py
-        text_x = end_x - 1.5
+        x_off = (
+            max(1.5, _ted_box_pad_x(self.font_size) + _TED_BOX_LINE_GAP_MM) if self.basic else 1.5
+        )
+        text_svg = _dim_text_svg(
+            end_x - x_off,
+            text_y + 1.0,
+            disp_str,
+            self.font_size,
+            text_anchor="end",
+            basic=self.basic,
+        )
         return f"""<g class="ordinate-dim">
             <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
-            <text x="{text_x:.2f}" y="{text_y + 1.0:.2f}" class="dim-text" text-anchor="end" font-size="{self.font_size:.2f}">{html.escape(disp_str)}</text>
+            {text_svg}
         </g>"""
 
 
@@ -2240,7 +2531,10 @@ class OrdinateDimensionSet(Annotation):
         view: SheetView | None = None,
         *,
         anchor: Any = None,
+        basic: bool = False,
+        reference: bool = False,
     ):
+        _validate_basic_reference(basic=basic, reference=reference)
         if anchor is not None:
             datum_origin = anchor
         self.datum_origin = datum_origin
@@ -2251,6 +2545,8 @@ class OrdinateDimensionSet(Annotation):
         self.font_size = font_size
         self.prefix = prefix
         self.suffix = suffix
+        self.basic = basic
+        self.reference = reference
         self.view = view
         self.datum_sheet: tuple[float, float] = (0.0, 0.0)
         self.resolved = False
@@ -2344,33 +2640,65 @@ class OrdinateDimensionSet(Annotation):
         for i, c in enumerate(sorted_coords):
             val = float(c) if isinstance(c, (int, float)) else 0.0
             disp_str = "0" if abs(val) < 1e-4 else format_dimension_value(val)
-            full_str = f"{self.prefix}{disp_str}{self.suffix}"
+            full_str = _format_dim_display(
+                f"{self.prefix}{disp_str}{self.suffix}", reference=self.reference
+            )
             entries.append((paper_locs[i], jog_offsets[i], full_str))
         return (is_x, feature_baseline, baseline_pos, entries)
+
+    def _entry_text_pos(
+        self, is_x: bool, baseline_pos: float, p_loc: float, jog: float
+    ) -> tuple[float, float, str]:
+        if is_x:
+            y_off = (
+                -_ted_line_offset(1.2, self.font_size, basic=self.basic)
+                if self.baseline_offset < 0
+                else (
+                    max(3.0, _TED_BOX_TOP_FACTOR * self.font_size + _TED_BOX_LINE_GAP_MM)
+                    if self.basic
+                    else 3.0
+                )
+            )
+            return p_loc + jog, baseline_pos + y_off, "middle"
+        x_off = (
+            max(1.5, _ted_box_pad_x(self.font_size) + _TED_BOX_LINE_GAP_MM) if self.basic else 1.5
+        )
+        if self.baseline_offset < 0:
+            return baseline_pos - x_off, p_loc + jog + 1.0, "end"
+        return baseline_pos + x_off, p_loc + jog + 1.0, "start"
 
     def bounding_box_2d(self) -> BBox2D | None:
         layout = self._layout_entries()
         if layout is None:
             return None
         is_x, feature_baseline, baseline_pos, entries = layout
-        xs: list[float] = []
-        ys: list[float] = []
+        bb: BBox2D | None = None
         for p_loc, jog, full_str in entries:
             text_w = _estimate_text_width(full_str, self.font_size)
+            text_x, text_y, anchor = self._entry_text_pos(is_x, baseline_pos, p_loc, jog)
+            xs: tuple[float, ...]
+            ys: tuple[float, ...]
             if is_x:
-                text_x = p_loc + jog
-                text_y = baseline_pos - 1.2 if self.baseline_offset < 0 else baseline_pos + 3.0
-                xs.extend((p_loc, text_x - text_w / 2.0, text_x + text_w / 2.0))
-                ys.extend((feature_baseline, baseline_pos, text_y - self.font_size, text_y + 0.5))
+                xs = (p_loc, text_x - text_w / 2.0, text_x + text_w / 2.0)
+                ys = (feature_baseline, baseline_pos, text_y - self.font_size, text_y + 0.5)
             else:
-                text_y = p_loc + jog
-                text_x = baseline_pos - 1.5 if self.baseline_offset < 0 else baseline_pos + 1.5
-                if self.baseline_offset < 0:
-                    xs.extend((feature_baseline, baseline_pos, text_x - text_w, text_x))
-                else:
-                    xs.extend((feature_baseline, baseline_pos, text_x, text_x + text_w))
-                ys.extend((p_loc, text_y + 1.0 - self.font_size, text_y + 1.5))
-        return (min(xs), min(ys), max(xs), max(ys))
+                xs = (
+                    (feature_baseline, baseline_pos, text_x - text_w, text_x)
+                    if anchor == "end"
+                    else (feature_baseline, baseline_pos, text_x, text_x + text_w)
+                )
+                ys = (p_loc, text_y - self.font_size, text_y + 0.5)
+            item_bb = _union_ted_box(
+                (min(xs), min(ys), max(xs), max(ys)),
+                text_x,
+                text_y,
+                full_str,
+                self.font_size,
+                basic=self.basic,
+                text_anchor=anchor,
+            )
+            bb = item_bb if bb is None else _union_boxes(bb, item_bb)
+        return bb
 
     def to_svg(self) -> str:
         layout = self._layout_entries()
@@ -2380,48 +2708,32 @@ class OrdinateDimensionSet(Annotation):
         is_x, feature_baseline, baseline_pos, entries = layout
         items_svg = []
         for p_loc, jog, full_str in entries:
+            text_x, text_y, anchor = self._entry_text_pos(is_x, baseline_pos, p_loc, jog)
             if is_x:
-                feat_y = feature_baseline
-                end_y = baseline_pos
                 if jog != 0.0:
-                    mid_y = (feat_y + end_y) / 2.0
+                    mid_y = (feature_baseline + baseline_pos) / 2.0
                     pts = (
-                        f"{p_loc:.2f},{feat_y:.2f} "
-                        f"{p_loc:.2f},{mid_y:.2f} "
-                        f"{p_loc + jog:.2f},{mid_y:.2f} "
-                        f"{p_loc + jog:.2f},{end_y:.2f}"
+                        f"{p_loc:.2f},{feature_baseline:.2f} {p_loc:.2f},{mid_y:.2f} "
+                        f"{p_loc + jog:.2f},{mid_y:.2f} {p_loc + jog:.2f},{baseline_pos:.2f}"
                     )
-                    text_x = p_loc + jog
                 else:
-                    pts = f"{p_loc:.2f},{feat_y:.2f} {p_loc:.2f},{end_y:.2f}"
-                    text_x = p_loc
-                text_y = end_y - 1.2 if self.baseline_offset < 0 else end_y + 3.0
-                items_svg.append(f"""
-                <g class="ordinate-dim">
-                    <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
-                    <text x="{text_x:.2f}" y="{text_y:.2f}" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>
-                </g>""")
+                    pts = f"{p_loc:.2f},{feature_baseline:.2f} {p_loc:.2f},{baseline_pos:.2f}"
             else:
-                feat_x = feature_baseline
-                end_x = baseline_pos
                 if jog != 0.0:
-                    mid_x = (feat_x + end_x) / 2.0
+                    mid_x = (feature_baseline + baseline_pos) / 2.0
                     pts = (
-                        f"{feat_x:.2f},{p_loc:.2f} "
-                        f"{mid_x:.2f},{p_loc:.2f} "
-                        f"{mid_x:.2f},{p_loc + jog:.2f} "
-                        f"{end_x:.2f},{p_loc + jog:.2f}"
+                        f"{feature_baseline:.2f},{p_loc:.2f} {mid_x:.2f},{p_loc:.2f} "
+                        f"{mid_x:.2f},{p_loc + jog:.2f} {baseline_pos:.2f},{p_loc + jog:.2f}"
                     )
-                    text_y = p_loc + jog
                 else:
-                    pts = f"{feat_x:.2f},{p_loc:.2f} {end_x:.2f},{p_loc:.2f}"
-                    text_y = p_loc
-                text_x = end_x - 1.5 if self.baseline_offset < 0 else end_x + 1.5
-                anchor = "end" if self.baseline_offset < 0 else "start"
-                items_svg.append(f"""
+                    pts = f"{feature_baseline:.2f},{p_loc:.2f} {baseline_pos:.2f},{p_loc:.2f}"
+            text_svg = _dim_text_svg(
+                text_x, text_y, full_str, self.font_size, text_anchor=anchor, basic=self.basic
+            )
+            items_svg.append(f"""
                 <g class="ordinate-dim">
                     <polyline points="{pts}" class="dim-line" stroke-width="0.25" fill="none"/>
-                    <text x="{text_x:.2f}" y="{text_y + 1.0:.2f}" class="dim-text" text-anchor="{anchor}" font-size="{self.font_size:.2f}">{html.escape(full_str)}</text>
+                    {text_svg}
                 </g>""")
 
         return f'<g class="ordinate-dim-set">{"".join(items_svg)}</g>'
