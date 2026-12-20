@@ -102,7 +102,30 @@ section_view.dim_half_diameter(
 )
 ```
 
-### 7. DIN 509 Relief Undercut & Conical Chamfer Callouts
+### 7. Basic (TED) & Reference Dimensions (ISO 129-1)
+
+All seven dimension classes (`LinearDimension`, `RadialDimension`, `DiameterDimension`,
+`HalfDiameterDimension`, `AngularDimension`, `OrdinateDimension`, and `OrdinateDimensionSet`)
+accept two mutually exclusive keyword flags:
+
+- `basic=True` — encloses the dimension value in a continuous narrow rectangular frame
+  (ISO 129-1 Theoretically Exact Dimension / ASME Basic), rendered across SVG, PDF, and DXF.
+- `reference=True` — wraps the complete dimension indication in parentheses, e.g. `(80)`, `(⌀12)`,
+  `(R5)`, `(45°)` (ISO 129-1 auxiliary / ASME reference dimension).
+
+```python
+from build123d_techdraw import DiameterDimension, LinearDimension
+
+# ISO 129-1 theoretically exact (basic) dimension in a frame
+LinearDimension(start=(20, 40), end=(80, 40), offset=-10, dim_type="horizontal", basic=True)
+
+# ISO 129-1 auxiliary (reference) dimension in parentheses: (⌀12)
+DiameterDimension(center=(90, 90), diameter=12, reference=True)
+```
+
+Passing both `basic=True` and `reference=True` raises `ValueError`.
+
+### 8. DIN 509 Relief Undercut & Conical Chamfer Callouts
 
 ```python
 from build123d_techdraw import (

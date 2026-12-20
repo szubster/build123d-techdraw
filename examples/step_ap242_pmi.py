@@ -6,7 +6,8 @@ Demonstrates the end-to-end AP242 MBD-to-2D workflow:
   machined locating plate with a ``Ø12 H7`` bore, datums ``A`` and ``B``,
   GD&T feature control frames (flatness ``0.02``, parallelism ``0.05 | A``,
   position ``⌀0.1 Ⓜ | A | B``), linear tolerances (``80 ±0.2``, ``12 +0.2 / -0.1``),
-  and a ``90°`` angular dimension.
+  ISO 129-1 boxed TED (basic) dimensions (``[25]`` hole location from datum ``B``
+  and ``[90°]`` datum angle), and an ISO 129-1 reference plate width ``(50)``.
 - Ingests geometry and semantic PMI in a single XCAF transfer via
   ``read_step_pmi()`` preserving ``TopoDS`` TShape identity.
 - Projects all PMI onto ISO first-angle orthographic views in Builder Mode via
@@ -90,6 +91,7 @@ def _write_sample_ap242(step_path: Path) -> None:
     f_left = min(planar, key=lambda f: f.center().X)
     f_right = max(planar, key=lambda f: f.center().X)
     f_front = min(planar, key=lambda f: f.center().Y)
+    f_back = max(planar, key=lambda f: f.center().Y)
     f_hole = cyls[0]
 
     lbl_bot = st.AddSubShape(shape_lbl, f_bot.wrapped)
@@ -97,6 +99,7 @@ def _write_sample_ap242(step_path: Path) -> None:
     lbl_left = st.AddSubShape(shape_lbl, f_left.wrapped)
     lbl_right = st.AddSubShape(shape_lbl, f_right.wrapped)
     lbl_front = st.AddSubShape(shape_lbl, f_front.wrapped)
+    lbl_back = st.AddSubShape(shape_lbl, f_back.wrapped)
     lbl_hole = st.AddSubShape(shape_lbl, f_hole.wrapped)
 
     def _add_datum(face_lbl: TDF_Label, name: str, pos: int) -> TDF_Label:
@@ -189,8 +192,36 @@ def _write_sample_ap242(step_path: Path) -> None:
         XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Location_Angular
     )
     ang_obj.SetValue(math.radians(90.0))
+    ang_obj.AddDescription(
+        TCollection_HAsciiString("theoretical"), TCollection_HAsciiString("dimensional note")
+    )
     XCAFDoc_Dimension.Set_s(dim_ang).SetObject(ang_obj)
     dt.SetDimension(lbl_bot, lbl_front, dim_ang)
+
+    # ISO 129-1 boxed TED (basic) hole-locating Y dimension [25] & reference width (50) on TOP view
+    dim_hole_y = dt.AddDimension()
+    hy_obj = XCAFDimTolObjects_DimensionObject()
+    hy_obj.SetType(
+        XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Location_LinearDistance
+    )
+    hy_obj.SetValue(25.0)
+    hy_obj.AddDescription(
+        TCollection_HAsciiString("theoretical"), TCollection_HAsciiString("dimensional note")
+    )
+    XCAFDoc_Dimension.Set_s(dim_hole_y).SetObject(hy_obj)
+    dt.SetDimension(lbl_front, lbl_hole, dim_hole_y)
+
+    dim_width = dt.AddDimension()
+    wid_obj = XCAFDimTolObjects_DimensionObject()
+    wid_obj.SetType(
+        XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Location_LinearDistance
+    )
+    wid_obj.SetValue(50.0)
+    wid_obj.AddDescription(
+        TCollection_HAsciiString("auxiliary"), TCollection_HAsciiString("dimensional note")
+    )
+    XCAFDoc_Dimension.Set_s(dim_width).SetObject(wid_obj)
+    dt.SetDimension(lbl_front, lbl_back, dim_width)
 
     writer = STEPCAFControl_Writer()
     writer.SetDimTolMode(True)

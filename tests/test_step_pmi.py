@@ -22,6 +22,7 @@ from OCP.XCAFDimTolObjects import (
     XCAFDimTolObjects_DimensionFormVariance,
     XCAFDimTolObjects_DimensionGrade,
     XCAFDimTolObjects_DimensionObject,
+    XCAFDimTolObjects_DimensionQualifier,
     XCAFDimTolObjects_DimensionType,
     XCAFDimTolObjects_GeomToleranceMatReqModif,
     XCAFDimTolObjects_GeomToleranceObject,
@@ -55,6 +56,7 @@ from build123d_techdraw import (
     SheetSize,
     StandardMultiview,
     StepPmiDocument,
+    Tolerance,
     ViewType,
     add_standard_multiview,
     project_pmi,
@@ -75,38 +77,38 @@ def _make_plate_with_hole() -> Shape[Any]:
     return bp.part
 
 
-def _write_ap242_fixture(step_path: Path) -> Shape[Any]:
-    """Write a real STEP AP242 file containing semantic datums, GD&T, and dimensions."""
+def _new_plate_xcaf_doc() -> tuple[Shape[Any], TDocStd_Document, Any, dict[str, Any]]:
+    """Build an AP242 XCAF document for the test plate with labeled reference faces."""
     STEPControl_Controller.Init_s()
     assert Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
-
     plate = _make_plate_with_hole()
     app = XCAFApp_Application.GetApplication_s()
     fmt = TCollection_ExtendedString("MDTV-XCAF")
     doc = TDocStd_Document(fmt)
     app.NewDocument(fmt, doc)
-    main = doc.Main()
-    st = XCAFDoc_DocumentTool.ShapeTool_s(main)
-    dt = XCAFDoc_DocumentTool.DimTolTool_s(main)
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    dt = XCAFDoc_DocumentTool.DimTolTool_s(doc.Main())
     shape_lbl = st.AddShape(plate.wrapped, False)
+    planar = [f for f in plate.faces() if f.geom_type == bd.GeomType.PLANE]
+    cyls = [f for f in plate.faces() if f.geom_type == bd.GeomType.CYLINDER]
+    assert len(cyls) == 1
+    labels = {
+        "bot": st.AddSubShape(shape_lbl, min(planar, key=lambda f: f.center().Z).wrapped),
+        "top": st.AddSubShape(shape_lbl, max(planar, key=lambda f: f.center().Z).wrapped),
+        "left": st.AddSubShape(shape_lbl, min(planar, key=lambda f: f.center().X).wrapped),
+        "right": st.AddSubShape(shape_lbl, max(planar, key=lambda f: f.center().X).wrapped),
+        "front": st.AddSubShape(shape_lbl, min(planar, key=lambda f: f.center().Y).wrapped),
+        "hole": st.AddSubShape(shape_lbl, cyls[0].wrapped),
+    }
+    return plate, doc, dt, labels
 
-    planar_faces = [f for f in plate.faces() if f.geom_type == bd.GeomType.PLANE]
-    cyl_faces = [f for f in plate.faces() if f.geom_type == bd.GeomType.CYLINDER]
-    assert len(cyl_faces) == 1
 
-    f_bot = min(planar_faces, key=lambda f: f.center().Z)
-    f_top = max(planar_faces, key=lambda f: f.center().Z)
-    f_left = min(planar_faces, key=lambda f: f.center().X)
-    f_right = max(planar_faces, key=lambda f: f.center().X)
-    f_front = min(planar_faces, key=lambda f: f.center().Y)
-    f_hole = cyl_faces[0]
-
-    lbl_bot = st.AddSubShape(shape_lbl, f_bot.wrapped)
-    lbl_top = st.AddSubShape(shape_lbl, f_top.wrapped)
-    lbl_left = st.AddSubShape(shape_lbl, f_left.wrapped)
-    lbl_right = st.AddSubShape(shape_lbl, f_right.wrapped)
-    lbl_front = st.AddSubShape(shape_lbl, f_front.wrapped)
-    lbl_hole = st.AddSubShape(shape_lbl, f_hole.wrapped)
+def _write_ap242_fixture(step_path: Path) -> Shape[Any]:
+    """Write a real STEP AP242 file containing semantic datums, GD&T, and dimensions."""
+    plate, doc, dt, lbls = _new_plate_xcaf_doc()
+    lbl_bot, lbl_top = lbls["bot"], lbls["top"]
+    lbl_left, lbl_right = lbls["left"], lbls["right"]
+    lbl_front, lbl_hole = lbls["front"], lbls["hole"]
 
     # Datums A (bottom), B (front)
     def _add_datum(face_lbl: object, name: str, pos: int) -> object:
@@ -504,3 +506,236 @@ def test_project_pmi_skip_and_warning_edge_cases() -> None:
     assert any("invalid ISO 1101 form tolerance" in s for s in report.skipped)
     assert any("truncated to 3" in w for w in report.warnings)
     assert any("rotated" in w for w in report.warnings)
+
+
+def _write_ted_ref_ap242_fixture(
+    step_path: Path,
+    *,
+    lin80_descs: tuple[tuple[str, str], ...] = (),
+    lin12_descs: tuple[tuple[str, str], ...] = (),
+    dia12_descs: tuple[tuple[str, str], ...] = (),
+    ang90_descs: tuple[tuple[str, str], ...] = (),
+    lin80_qualifier: XCAFDimTolObjects_DimensionQualifier | None = None,
+    lin12_qualifier: XCAFDimTolObjects_DimensionQualifier | None = None,
+    duplicate_lin12: bool = False,
+    lin80_sym_tol: float | None = None,
+) -> Shape[Any]:
+    """Write a minimal AP242 STEP fixture with configurable TED/reference modifiers."""
+    plate, doc, dt, lbls = _new_plate_xcaf_doc()
+
+    def _add_dim(
+        dim_type: XCAFDimTolObjects_DimensionType,
+        val: float,
+        targets: tuple[Any, ...],
+        *,
+        descs: tuple[tuple[str, str], ...] = (),
+        qualifier: XCAFDimTolObjects_DimensionQualifier | None = None,
+        sym_tol: float | None = None,
+    ) -> None:
+        d_lbl = dt.AddDimension()
+        obj = XCAFDimTolObjects_DimensionObject()
+        obj.SetType(dim_type)
+        obj.SetValue(val)
+        if sym_tol is not None:
+            obj.SetUpperTolValue(sym_tol)
+            obj.SetLowerTolValue(-sym_tol)
+        if qualifier is not None:
+            obj.SetQualifier(qualifier)
+        for desc_text, desc_name in descs:
+            obj.AddDescription(
+                TCollection_HAsciiString(desc_text), TCollection_HAsciiString(desc_name)
+            )
+        XCAFDoc_Dimension.Set_s(d_lbl).SetObject(obj)
+        dt.SetDimension(*targets, d_lbl)
+
+    lin_t = XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Location_LinearDistance
+    _add_dim(
+        lin_t,
+        80.0,
+        (lbls["left"], lbls["right"]),
+        descs=lin80_descs,
+        qualifier=lin80_qualifier,
+        sym_tol=lin80_sym_tol,
+    )
+    _add_dim(lin_t, 12.0, (lbls["bot"], lbls["top"]), descs=lin12_descs, qualifier=lin12_qualifier)
+    if duplicate_lin12:
+        _add_dim(lin_t, 12.0, (lbls["bot"], lbls["top"]))
+    _add_dim(
+        XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Size_Diameter,
+        12.0,
+        (lbls["hole"],),
+        descs=dia12_descs,
+    )
+    _add_dim(
+        XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Location_Angular,
+        math.radians(90.0),
+        (lbls["bot"], lbls["front"]),
+        descs=ang90_descs,
+    )
+
+    writer = STEPCAFControl_Writer()
+    writer.SetDimTolMode(True)
+    writer.SetNameMode(True)
+    assert writer.Transfer(doc, STEPControl_AsIs)
+    writer.Write(str(step_path))
+    return plate
+
+
+def test_read_and_project_step_pmi_basic_and_reference_descriptions(tmp_path: Path) -> None:
+    """Canonical CAx-IF DESCRIPTIVE_REPRESENTATION_ITEM('dimensional note', 'theoretical'|'auxiliary')."""
+    step_file = tmp_path / "ted_ref_desc.step"
+    _write_ted_ref_ap242_fixture(
+        step_file,
+        lin80_descs=(("theoretical", "dimensional note"),),
+        lin12_descs=(("auxiliary", "dimensional note"),),
+        dia12_descs=(("auxiliary", ""),),
+        ang90_descs=(("theoretical", "dimensional note"),),
+    )
+
+    pmi = read_step_pmi(step_file)
+    assert pmi.skipped == ()
+    assert pmi.warnings == ()
+
+    by_key = {(d.kind, round(d.value, 2)): d for d in pmi.dimensions}
+    assert by_key[("linear", 80.0)].basic is True
+    assert by_key[("linear", 80.0)].reference is False
+    assert by_key[("linear", 12.0)].basic is False
+    assert by_key[("linear", 12.0)].reference is True
+    assert by_key[("diameter", 12.0)].reference is True
+    assert by_key[("angular", 90.0)].basic is True
+
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet, pmi.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    report = project_pmi(sheet, pmi, options=PmiProjectionOptions(run_lint=True))
+    assert report.skipped == []
+    assert report.is_lint_clean, report.lint_issues
+
+    proj_linear = [a for a in report.projected if isinstance(a, LinearDimension)]
+    proj_dia = [a for a in report.projected if isinstance(a, DiameterDimension)]
+    proj_ang = [a for a in report.projected if isinstance(a, AngularDimension)]
+    assert any(d.basic and d.nominal == pytest.approx(80.0) for d in proj_linear)
+    assert any(d.reference and d.nominal == pytest.approx(12.0) for d in proj_linear)
+    assert len(proj_dia) == 1 and proj_dia[0].reference is True
+    assert len(proj_ang) == 1 and proj_ang[0].basic is True
+
+    svg = sheet.to_svg()
+    assert "(12)" in svg
+    assert "(⌀12)" in svg
+    assert "<rect " in svg and 'class="dim-line"' in svg
+
+
+def test_read_step_pmi_ws_type_qualifier_roundtrip(tmp_path: Path) -> None:
+    """WS().Model() recovers TYPE_QUALIFIER('theoretical'|'auxiliary') dropped by OCCT XCAF."""
+    step_file = tmp_path / "ted_ref_qri.step"
+    _write_ted_ref_ap242_fixture(
+        step_file,
+        lin80_qualifier=XCAFDimTolObjects_DimensionQualifier.XCAFDimTolObjects_DimensionQualifier_Max,
+        lin12_qualifier=XCAFDimTolObjects_DimensionQualifier.XCAFDimTolObjects_DimensionQualifier_Min,
+    )
+    raw = step_file.read_text(encoding="utf-8")
+    assert "TYPE_QUALIFIER('maximum')" in raw and "TYPE_QUALIFIER('minimum')" in raw
+    patched = raw.replace("TYPE_QUALIFIER('maximum')", "TYPE_QUALIFIER('theoretical')", 1).replace(
+        "TYPE_QUALIFIER('minimum')", "TYPE_QUALIFIER('auxiliary')", 1
+    )
+    step_file.write_text(patched, encoding="utf-8")
+
+    pmi = read_step_pmi(step_file)
+    assert pmi.skipped == ()
+    by_key = {(d.kind, round(d.value, 2)): d for d in pmi.dimensions}
+    assert by_key[("linear", 80.0)].basic is True
+    assert by_key[("linear", 80.0)].skip_reason is None
+    assert by_key[("linear", 12.0)].reference is True
+    assert by_key[("linear", 12.0)].skip_reason is None
+
+
+def test_read_step_pmi_fail_loud_ambiguous_and_conflicting_modifiers(tmp_path: Path) -> None:
+    """Fail-loud policy: non-canonical, conflicting, and ambiguous variants go to report.skipped."""
+    # 1. Non-canonical descriptions & conflicting theoretical + auxiliary on same dimension
+    bad_desc = tmp_path / "bad_desc.step"
+    _write_ted_ref_ap242_fixture(
+        bad_desc,
+        lin80_descs=(("basic", "dimensional note"),),
+        lin12_descs=(("theoretical", "dimensional note"), ("auxiliary", "dimensional note")),
+        dia12_descs=(("theoretical", "custom_tag"),),
+    )
+    pmi_bad = read_step_pmi(bad_desc)
+    by_key = {(d.kind, round(d.value, 2)): d for d in pmi_bad.dimensions}
+    assert by_key[("linear", 80.0)].skip_reason is not None
+    assert by_key[("linear", 80.0)].basic is False
+    lin12_skip = by_key[("linear", 12.0)].skip_reason
+    assert lin12_skip is not None and "Conflicting" in lin12_skip
+    assert by_key[("diameter", 12.0)].skip_reason is not None
+    assert by_key[("angular", 90.0)].skip_reason is None
+
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet, pmi_bad.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    report = project_pmi(sheet, pmi_bad, options=PmiProjectionOptions(run_lint=False))
+    assert len(report.skipped) == 3
+    assert len(report.projected) == 1
+    assert isinstance(report.projected[0], AngularDimension)
+
+    # 2. Ambiguous TYPE_QUALIFIER('theoretical') when two linear 12.0 dims exist + unsupported 'reference'
+    ambig_qri = tmp_path / "ambig_qri.step"
+    _write_ted_ref_ap242_fixture(
+        ambig_qri,
+        lin80_qualifier=XCAFDimTolObjects_DimensionQualifier.XCAFDimTolObjects_DimensionQualifier_Max,
+        lin12_qualifier=XCAFDimTolObjects_DimensionQualifier.XCAFDimTolObjects_DimensionQualifier_Min,
+        duplicate_lin12=True,
+    )
+    patched = (
+        ambig_qri.read_text(encoding="utf-8")
+        .replace("TYPE_QUALIFIER('maximum')", "TYPE_QUALIFIER('reference')", 1)
+        .replace("TYPE_QUALIFIER('minimum')", "TYPE_QUALIFIER('theoretical')", 1)
+    )
+    ambig_qri.write_text(patched, encoding="utf-8")
+    pmi_ambig = read_step_pmi(ambig_qri)
+    lin80 = next(d for d in pmi_ambig.dimensions if d.kind == "linear" and round(d.value) == 80)
+    lin12s = [d for d in pmi_ambig.dimensions if d.kind == "linear" and round(d.value) == 12]
+    assert lin80.skip_reason is not None and "TYPE_QUALIFIER" in lin80.skip_reason
+    assert len(lin12s) == 2
+    assert all(d.skip_reason is not None and "Ambiguous" in d.skip_reason for d in lin12s)
+
+    # 3. ISO 129-1 warning on basic+tolerance (projects) & fail-loud on manual basic+reference
+    warn_step = tmp_path / "basic_with_tol.step"
+    _write_ted_ref_ap242_fixture(
+        warn_step,
+        lin80_descs=(("theoretical", "dimensional note"),),
+        lin80_sym_tol=0.1,
+    )
+    pmi_warn = read_step_pmi(warn_step)
+    sheet_w = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet_w, pmi_warn.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    rep_w = project_pmi(sheet_w, pmi_warn, options=PmiProjectionOptions(run_lint=False))
+    assert any("ISO 129-1 basic (TED)" in w and "tolerance" in w for w in rep_w.warnings)
+    assert any(
+        isinstance(a, LinearDimension) and a.basic and a.tolerance == "±0.1"
+        for a in rep_w.projected
+    )
+
+    # Direct programmatic PmiDimension(basic=True, reference=True) must go to report.skipped
+    manual_pmi = StepPmiDocument(
+        shape=pmi_warn.shape,
+        dimensions=(
+            PmiDimension(
+                kind="linear",
+                xcaf_type="Location_LinearDistance",
+                value=80.0,
+                tolerance=Tolerance.symmetric(0.1),
+                basic=True,
+                reference=True,
+            ),
+        ),
+    )
+    sheet_m = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet_m, manual_pmi.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    rep_m = project_pmi(sheet_m, manual_pmi, options=PmiProjectionOptions(run_lint=False))
+    assert len(rep_m.projected) == 0
+    assert any("Conflicting basic and reference" in s for s in rep_m.skipped)

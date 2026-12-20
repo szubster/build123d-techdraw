@@ -14,7 +14,7 @@ from __future__ import annotations
 import io
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
@@ -24,8 +24,33 @@ from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.collections import Sequence_TDF_Label
 from OCP.gp import gp_Dir, gp_Pnt
 from OCP.IFSelect import IFSelect_ReturnStatus
+from OCP.Standard import Standard_Transient
+from OCP.StepBasic import (
+    StepBasic_ConversionBasedUnitAndLengthUnit,
+    StepBasic_ConversionBasedUnitAndPlaneAngleUnit,
+    StepBasic_MeasureWithUnit,
+    StepBasic_SiPrefix,
+    StepBasic_SiUnitAndLengthUnit,
+    StepBasic_SiUnitAndPlaneAngleUnit,
+)
 from OCP.STEPCAFControl import STEPCAFControl_Reader
 from OCP.STEPControl import STEPControl_Controller
+from OCP.StepRepr import (
+    StepRepr_MeasureRepresentationItem,
+    StepRepr_ReprItemAndMeasureWithUnit,
+    StepRepr_ReprItemAndMeasureWithUnitAndQRI,
+)
+from OCP.StepShape import (
+    StepShape_AngularLocation,
+    StepShape_AngularSize,
+    StepShape_DimensionalCharacteristicRepresentation,
+    StepShape_DimensionalLocation,
+    StepShape_DimensionalSize,
+    StepShape_MeasureQualification,
+    StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem,
+    StepShape_QualifiedRepresentationItem,
+    StepShape_TypeQualifier,
+)
 from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
 from OCP.TDF import TDF_Attribute, TDF_AttributeIterator, TDF_Label
 from OCP.TDocStd import TDocStd_Document
@@ -224,6 +249,9 @@ class PmiDimension:
     fit_class: str | None = None
     qualifier: str | None = None
     modifiers: tuple[str, ...] = ()
+    basic: bool = False
+    reference: bool = False
+    skip_reason: str | None = None
     semantic_name: str = ""
     presentation_name: str = ""
     refs: tuple[PmiGeometryRef, ...] = ()
@@ -288,6 +316,7 @@ class StepPmiDocument:
     geometric_tolerances: tuple[PmiGeomTolerance, ...] = ()
     datums: tuple[PmiDatum, ...] = ()
     warnings: tuple[str, ...] = ()
+    skipped: tuple[str, ...] = ()
     source_path: Path | None = None
 
 
@@ -478,6 +507,263 @@ def _build_dimension_tolerance(
     return None, None, None
 
 
+# CAx-IF Recommended Practices for Representation & Presentation of PMI (AP242):
+# Type 1 dimension modifiers in DESCRIPTIVE_REPRESENTATION_ITEM and TYPE_QUALIFIER.
+_CAXIF_DESC_VALID_NAMES = frozenset({"", "dimensional note"})
+_CAXIF_VALUE_QUALIFIERS = frozenset({"minimum", "maximum", "average"})
+_CAXIF_BASIC_TOKENS = frozenset({"theoretical"})
+_CAXIF_REFERENCE_TOKENS = frozenset({"auxiliary"})
+
+_SI_LENGTH_TO_MM: dict[StepBasic_SiPrefix, float] = {
+    StepBasic_SiPrefix.StepBasic_spMilli: 1.0,
+    StepBasic_SiPrefix.StepBasic_spCenti: 10.0,
+    StepBasic_SiPrefix.StepBasic_spDeci: 100.0,
+    StepBasic_SiPrefix.StepBasic_spMicro: 1e-3,
+    StepBasic_SiPrefix.StepBasic_spKilo: 1e6,
+}
+
+
+@dataclass(frozen=True)
+class _WsDimQualifierRecord:
+    """Non-min/max/avg STEP ``TYPE_QUALIFIER`` entries found on a raw AP242 dimension."""
+
+    entity_num: int
+    is_angular: bool
+    is_size: bool
+    semantic_name: str
+    nominal_value: float | None
+    qualifiers: tuple[str, ...]
+
+
+def _parse_dimension_descriptions(
+    obj: XCAFDimTolObjects_DimensionObject, xcaf_name: str, value: float
+) -> tuple[bool, bool, str | None]:
+    """Decode CAx-IF AP242 Type 1 dimension modifiers from XCAF descriptions (fail-loud)."""
+    basic = reference = False
+    unsupported: list[str] = []
+    for i in range(int(obj.NbDescriptions())):
+        desc_name = _hstring_to_str(obj.GetDescriptionName(i))
+        desc_text = _hstring_to_str(obj.GetDescription(i))
+        norm_name, norm_text = desc_name.lower(), desc_text.lower()
+        if not norm_name and not norm_text:
+            continue
+        if norm_name in _CAXIF_DESC_VALID_NAMES and norm_text in _CAXIF_BASIC_TOKENS:
+            basic = True
+        elif norm_name in _CAXIF_DESC_VALID_NAMES and norm_text in _CAXIF_REFERENCE_TOKENS:
+            reference = True
+        else:
+            unsupported.append(f"description({desc_name!r}, {desc_text!r})")
+
+    if unsupported:
+        return (
+            False,
+            False,
+            f"Unsupported/ambiguous AP242 dimension modifier {', '.join(unsupported)} on '{xcaf_name}' ({value:g}).",
+        )
+    if basic and reference:
+        return (
+            False,
+            False,
+            f"Conflicting AP242 basic ('theoretical') and reference ('auxiliary') modifiers on '{xcaf_name}' ({value:g}).",
+        )
+    return basic, reference, None
+
+
+def _extract_type_qualifiers(
+    holder: StepShape_QualifiedRepresentationItem
+    | StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem
+    | StepShape_MeasureQualification,
+) -> list[str]:
+    out: list[str] = []
+    for k in range(1, int(holder.NbQualifiers()) + 1):
+        val = holder.QualifiersValue(k).Value()
+        if isinstance(val, StepShape_TypeQualifier) and (name := _hstring_to_str(val.Name())):
+            out.append(name)
+    return out
+
+
+def _decode_ws_measure_value(mwu: StepBasic_MeasureWithUnit) -> tuple[float | None, bool]:
+    """Convert a STEP ``MEASURE_WITH_UNIT`` to ``(value_in_mm_or_deg, is_angular)``."""
+    raw = float(mwu.ValueComponent())
+    unit_ent = mwu.UnitComponent().Value()
+    if isinstance(unit_ent, StepBasic_SiUnitAndPlaneAngleUnit):
+        return math.degrees(raw), True
+    if isinstance(unit_ent, StepBasic_ConversionBasedUnitAndPlaneAngleUnit):
+        return (raw if _hstring_to_str(unit_ent.Name()).upper() == "DEGREE" else None), True
+    if isinstance(unit_ent, StepBasic_SiUnitAndLengthUnit):
+        scale = _SI_LENGTH_TO_MM.get(unit_ent.Prefix()) if unit_ent.HasPrefix() else 1000.0
+        return (raw * scale if scale is not None else None), False
+    if isinstance(unit_ent, StepBasic_ConversionBasedUnitAndLengthUnit):
+        return (raw * 25.4 if _hstring_to_str(unit_ent.Name()).upper() == "INCH" else None), False
+    return None, False
+
+
+def _extract_ws_type_qualifiers(reader: STEPCAFControl_Reader) -> list[_WsDimQualifierRecord]:
+    """Scan raw STEP WorkSession for ``TYPE_QUALIFIER`` entities dropped by OCCT XCAF."""
+    ws = reader.Reader().WS()
+    model = ws.Model() if ws is not None else None
+    if model is None:
+        return []
+
+    measure_quals: dict[int, list[str]] = {}
+    nb_entities = int(model.NbEntities())
+    for ent_idx in range(1, nb_entities + 1):
+        ent = model.Value(ent_idx)
+        if (
+            isinstance(ent, StepShape_MeasureQualification)
+            and (q_measure := ent.QualifiedMeasure()) is not None
+            and (q_names := _extract_type_qualifiers(ent))
+        ):
+            measure_quals.setdefault(int(model.Number(q_measure)), []).extend(q_names)
+
+    records: list[_WsDimQualifierRecord] = []
+    for ent_idx in range(1, nb_entities + 1):
+        ent = model.Value(ent_idx)
+        if not isinstance(ent, StepShape_DimensionalCharacteristicRepresentation):
+            continue
+        dim_ent, rep = ent.Dimension().Value(), ent.Representation()
+        if dim_ent is None or rep is None:
+            continue
+
+        is_angular = isinstance(dim_ent, (StepShape_AngularLocation, StepShape_AngularSize))
+        is_size = isinstance(dim_ent, StepShape_DimensionalSize)
+        semantic_name = (
+            _hstring_to_str(dim_ent.Name())
+            if isinstance(dim_ent, (StepShape_DimensionalLocation, StepShape_DimensionalSize))
+            else ""
+        )
+
+        rep_items: list[Standard_Transient] = [
+            it for j in range(1, int(rep.NbItems()) + 1) if (it := rep.ItemsValue(j)) is not None
+        ]
+        if not rep_items and (ap242 := rep.ItemsAP242()) is not None:
+            rep_items = [
+                v
+                for j in range(1, int(ap242.Length()) + 1)
+                if (v := ap242.Value(j).Value()) is not None
+            ]
+
+        nominal_value: float | None = None
+        found_quals: list[str] = []
+        for item in rep_items:
+            mwu: StepBasic_MeasureWithUnit | None = None
+            item_name = ""
+            if isinstance(item, StepRepr_ReprItemAndMeasureWithUnitAndQRI):
+                mwu, item_name = item.GetMeasureWithUnit(), _hstring_to_str(item.Name()).lower()
+                if (qri := item.GetQualifiedRepresentationItem()) is not None:
+                    found_quals.extend(_extract_type_qualifiers(qri))
+            elif isinstance(
+                item, StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem
+            ):
+                mwu, item_name = item.Measure(), _hstring_to_str(item.Name()).lower()
+                found_quals.extend(_extract_type_qualifiers(item))
+            elif isinstance(item, StepShape_QualifiedRepresentationItem):
+                found_quals.extend(_extract_type_qualifiers(item))
+            elif isinstance(item, StepRepr_ReprItemAndMeasureWithUnit):
+                mwu, item_name = item.GetMeasureWithUnit(), _hstring_to_str(item.Name()).lower()
+            elif isinstance(item, StepRepr_MeasureRepresentationItem):
+                mwu, item_name = item.Measure(), _hstring_to_str(item.Name()).lower()
+
+            found_quals.extend(measure_quals.get(int(model.Number(item)), ()))
+            if mwu is not None:
+                found_quals.extend(measure_quals.get(int(model.Number(mwu)), ()))
+                val_conv, mwu_angular = _decode_ws_measure_value(mwu)
+                is_angular = is_angular or mwu_angular
+                if val_conv is not None and (
+                    nominal_value is None or item_name in ("", "nominal value")
+                ):
+                    nominal_value = val_conv
+
+        relevant = tuple(q for q in found_quals if q.lower() not in _CAXIF_VALUE_QUALIFIERS)
+        if relevant:
+            records.append(
+                _WsDimQualifierRecord(
+                    entity_num=int(model.Number(ent)),
+                    is_angular=is_angular,
+                    is_size=is_size,
+                    semantic_name=semantic_name,
+                    nominal_value=nominal_value,
+                    qualifiers=relevant,
+                )
+            )
+    return records
+
+
+def _apply_ws_type_qualifiers(
+    dimensions: list[PmiDimension],
+    ws_records: list[_WsDimQualifierRecord],
+    skipped: list[str],
+) -> None:
+    """Attach raw STEP ``TYPE_QUALIFIER`` flags only on unambiguous 1:1 matches (fail-loud)."""
+    for rec in ws_records:
+        rec_basic = any(q.lower() in _CAXIF_BASIC_TOKENS for q in rec.qualifiers)
+        rec_ref = any(q.lower() in _CAXIF_REFERENCE_TOKENS for q in rec.qualifiers)
+        unsupported = [
+            q
+            for q in rec.qualifiers
+            if q.lower() not in _CAXIF_BASIC_TOKENS and q.lower() not in _CAXIF_REFERENCE_TOKENS
+        ]
+        matches = [
+            idx
+            for idx, dim in enumerate(dimensions)
+            if (dim.kind == "angular") == rec.is_angular
+            and not (dim.xcaf_type.startswith("Size_") and not rec.is_size)
+            and not (dim.xcaf_type.startswith("Location_") and rec.is_size)
+            and not (
+                rec.semantic_name
+                and dim.semantic_name
+                and dim.semantic_name.lower() != rec.semantic_name.lower()
+            )
+            and (
+                rec.nominal_value is None
+                or math.isclose(dim.value, rec.nominal_value, rel_tol=1e-5, abs_tol=1e-4)
+            )
+        ]
+
+        qual_list = ", ".join(repr(q) for q in rec.qualifiers)
+        if not matches:
+            val_desc = f"{rec.nominal_value:g}" if rec.nominal_value is not None else "?"
+            skipped.append(
+                f"Unmatched AP242 TYPE_QUALIFIER ({qual_list}) on STEP entity #{rec.entity_num} (value={val_desc})."
+            )
+            continue
+        if len(matches) > 1:
+            reason = (
+                f"Ambiguous AP242 TYPE_QUALIFIER ({qual_list}) on STEP entity #{rec.entity_num} "
+                f"matched {len(matches)} dimensions; skipped to avoid silent misattribution."
+            )
+            for idx in matches:
+                if dimensions[idx].skip_reason is None:
+                    dimensions[idx] = replace(
+                        dimensions[idx], basic=False, reference=False, skip_reason=reason
+                    )
+            continue
+
+        idx = matches[0]
+        dim = dimensions[idx]
+        if dim.skip_reason is not None:
+            continue
+        if unsupported:
+            bad = ", ".join(repr(q) for q in unsupported)
+            dimensions[idx] = replace(
+                dim,
+                basic=False,
+                reference=False,
+                skip_reason=f"Unsupported/ambiguous AP242 TYPE_QUALIFIER ({bad}) on STEP entity #{rec.entity_num} for '{dim.xcaf_type}' ({dim.value:g}).",
+            )
+        elif (dim.basic or rec_basic) and (dim.reference or rec_ref):
+            dimensions[idx] = replace(
+                dim,
+                basic=False,
+                reference=False,
+                skip_reason=f"Conflicting AP242 basic ('theoretical') and reference ('auxiliary') modifiers on '{dim.xcaf_type}' ({dim.value:g}).",
+            )
+        else:
+            dimensions[idx] = replace(
+                dim, basic=dim.basic or rec_basic, reference=dim.reference or rec_ref
+            )
+
+
 def _parse_dimension(
     label: TDF_Label,
     obj: XCAFDimTolObjects_DimensionObject,
@@ -494,8 +780,10 @@ def _parse_dimension(
     if kind == "unsupported":
         warnings.append(f"Unsupported AP242 dimension type '{xcaf_name}'.")
 
+    value = float(obj.GetValue())
     fit_class = _decode_fit_class(obj)
     tolerance, upper_tol, lower_tol = _build_dimension_tolerance(obj, fit_class)
+    basic, reference, skip_reason = _parse_dimension_descriptions(obj, xcaf_name, value)
 
     qualifier: str | None = None
     if obj.HasQualifier():
@@ -516,13 +804,16 @@ def _parse_dimension(
     return PmiDimension(
         kind=kind,
         xcaf_type=xcaf_name,
-        value=float(obj.GetValue()),
+        value=value,
         tolerance=tolerance,
         upper_tol=upper_tol,
         lower_tol=lower_tol,
         fit_class=fit_class,
         qualifier=qualifier,
         modifiers=modifiers,
+        basic=basic,
+        reference=reference,
+        skip_reason=skip_reason,
         semantic_name=_hstring_to_str(obj.GetSemanticName()),
         presentation_name=_hstring_to_str(obj.GetPresentationName()),
         refs=_read_ref_shapes(label, dim_tol_tool, shape_tool, faces, edges, vertices),
@@ -675,6 +966,7 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
     edges = list(bd_shape.edges())
     vertices = list(bd_shape.vertices())
     warnings: list[str] = []
+    skipped: list[str] = []
 
     dim_labels = Sequence_TDF_Label()
     dim_tol_tool.GetDimensionLabels(dim_labels)
@@ -696,6 +988,10 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
                 warnings,
             )
         )
+
+    ws_records = _extract_ws_type_qualifiers(reader)
+    if ws_records:
+        _apply_ws_type_qualifiers(dimensions, ws_records, skipped)
 
     dat_labels = Sequence_TDF_Label()
     dim_tol_tool.GetDatumLabels(dat_labels)
@@ -738,5 +1034,6 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
         geometric_tolerances=tuple(geom_tols),
         datums=tuple(datums),
         warnings=tuple(warnings),
+        skipped=tuple(skipped),
         source_path=step_path,
     )
