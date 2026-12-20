@@ -209,6 +209,7 @@ from build123d_techdraw.renderers.html import (
     HTMLRenderer,
     export_interactive_html,
     render_interactive_html,
+    render_viewer_component,
 )
 from build123d_techdraw.renderers.pdf import PDFRenderer
 from build123d_techdraw.renderers.svg import SVGRenderer
@@ -404,6 +405,7 @@ __all__ = [
     "recommend_din509_undercut",
     "render_interactive_html",
     "render_projection_cone_svg",
+    "render_viewer_component",
     "resolve_k_factor",
     "run_sheet_lint",
     "set_part_info",

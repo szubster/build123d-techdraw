@@ -27,7 +27,8 @@ Try the live Flanged Bearing Housing Assembly below: orbit/pan/zoom the 3D viewp
 
 ## Key Capabilities
 
-- **Zero-CDN Self-Contained HTML5:** All SVG vector geometry, base64-encoded triangle meshes, sharp crease edges, BOM metadata, CSS, and WebGL2 GLSL shaders are bundled into a single `.html` file you can email, archive, or host statically.
+- **Zero-CDN Embeddable `<techdraw-viewer>` Web Component:** Standalone exports wrap an encapsulated Shadow DOM `<techdraw-viewer>` custom element (with zero external scripts or CDNs), and you can also embed one or more `<techdraw-viewer>` components directly into documentation sites, notebooks, or web apps without `<iframe>` wrappers or DOM ID collisions.
+- **Smooth 2D & 3D Pan / Zoom:** Crisp SVG `viewBox` zooming up to 2400% with zero raster blur, cursor-centered 3D zoom (Perspective and Orthographic), exponential damping, inertial pan/orbit release, and multi-touch pinch-to-zoom / two-finger pan.
 - **Custom WebGL2 GLSL Shaders:** Switch instantaneously between four engineering visualization modes:
   - **Blueprint Technical** — Stylized dark/light blueprint shading with crisp crease lines.
   - **ISO Shaded + Edges** — Smooth Phong/hemisphere shading with sharp CAD feature edges.
@@ -61,13 +62,31 @@ sheet.export_html(
     linear_deflection=0.08,  # Mesh tessellation accuracy (mm)
     angular_deflection=0.25,  # Angular tessellation accuracy (rad)
     crease_angle_deg=20.0,  # Dihedral angle threshold for sharp feature edges
-    initial_layout="split",  # "split", "2d", or "3d"
+    initial_layout="split",  # "split" or "inspector"
 )
 ```
 
-### Programmatic String Rendering
+### Embedding `<techdraw-viewer>` Directly in a Web Page
 
-If you are serving blueprints dynamically (e.g., from FastAPI, Jupyter, or a static site generator), render directly to an HTML string:
+Use `render_viewer_component(...)` (or `HTMLRenderer.render_component(...)`) to embed an isolated Shadow DOM `<techdraw-viewer>` component directly in any HTML page, FastAPI template, notebook, or static site without `<iframe>` boilerplate:
+
+```python
+from build123d_techdraw import HTMLRenderer, render_viewer_component
+
+# Single self-contained embed (includes the inline <script> defining <techdraw-viewer>)
+fragment: str = render_viewer_component(sheet, theme="dark", initial_layout="split")
+
+# Multiple drawings on one page: load the component script once, omit per-widget scripts
+viewer_js: str = HTMLRenderer.render_viewer_script()
+first = render_viewer_component(sheet_a, include_script=False)
+second = render_viewer_component(sheet_b, theme="iso_white", include_script=False)
+```
+
+The component supports declarative attributes (`theme`, `layout`, `shading`, `drawing-title`, `drawing-no`, `sheet-size`), imperative JS methods (`setScene()`, `setTheme()`, `setLayout()`, `setShadingMode()`, `setCameraPreset()`, `setSection()`, `setExplode()`, `fitSheet()`, `resetCamera()`), bubbling custom events (`td-select`, `td-hover`, `td-theme-change`, `td-layout-change`), inherited CSS custom properties (`--td-accent`, `--td-section`, `--td-ui-bg`, `--td-ui-surface`), and `::part()` styling hooks (`shell`, `toolbar`, `workspace`, `pane-2d`, `pane-3d`, `inspector`).
+
+### Programmatic Full-Document Rendering
+
+If you are serving full standalone pages dynamically (e.g., from FastAPI or a static site generator), render directly to an HTML5 document string:
 
 ```python
 from build123d_techdraw.renderers.html import HTMLRenderer, render_interactive_html
