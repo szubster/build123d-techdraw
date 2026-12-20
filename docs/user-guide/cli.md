@@ -13,6 +13,9 @@ techdraw generate bracket.py --size A3 --theme iso_white -o bracket.pdf
 # Convert a STEP file into an SVG blueprint (defaults to dark_blueprint)
 techdraw generate housing.step -o housing.svg
 
+# Project semantic STEP AP242 PMI (datums, dimensions, GD&T) onto views
+techdraw generate plate_ap242.step --include-pmi -o plate_pmi.svg
+
 # Export a 1:1 CNC flat-pattern DXF
 techdraw generate plate.py --flat-pattern -o plate_cnc.dxf
 
@@ -29,6 +32,8 @@ You can also invoke the CLI via `python -m build123d_techdraw`.
 ### STEP Files
 
 `.step` and `.stp` files are imported via `build123d.import_step()` and automatically laid out onto a standard ISO 128-3 **first-angle** multiview sheet (`Front`, `Top`, `Right`, `Isometric`) with automatic ISO 5455 scaling, hidden lines, centerlines, and collision-avoiding dimensions.
+
+Pass `--include-pmi` to ingest STEP AP242 semantic PMI (datums, dimensional tolerances, and GD&T feature control frames) via `read_step_pmi()` in a single XCAF transfer and project them onto orthographic views with `DrawingSheet.add_pmi()`. When `--include-pmi` is enabled, `--auto-dimensions` is automatically suppressed to avoid duplicate dimensions unless explicitly re-enabled with `--auto-dimensions`. Any PMI warnings or skipped entities are printed to `stderr`.
 
 ### Python Scripts
 
@@ -54,7 +59,8 @@ If the script already builds a `DrawingSheet`, `BuildDrawing`, or `DrawingBookle
 | `--scale` | `auto` | Scale factor: `auto`, float (`0.5`), or ratio (`1:2`, `2:1`) |
 | `--views` | `front,top,right,isometric` | Comma-separated views (`front`, `top`, `right`, `left`, `rear`, `bottom`, `iso`, …) |
 | `--hidden` / `--no-hidden` | enabled | Include hidden edges in orthographic views |
-| `--auto-dimensions` / `--no-auto-dimensions` | enabled | Auto-place ISO 129-1 dimensions |
+| `--auto-dimensions` / `--no-auto-dimensions` | enabled (disabled with `--include-pmi`) | Auto-place ISO 129-1 dimensions |
+| `--include-pmi` | disabled | Read STEP AP242 semantic PMI and project onto orthographic views (STEP inputs only) |
 | `--centerlines` / `--no-centerlines` | enabled | Auto-place centermarks and centerlines |
 | `--flat-pattern` | disabled | Export 1:1 unannotated geometry when writing `.dxf` |
 | `--var` | auto-detect | Variable or zero-argument factory name in a `.py` script |

@@ -62,6 +62,20 @@ with BuildDrawing(SheetSize.A3_LANDSCAPE) as sheet:
 print(len(pmi_step.report.projected), pmi_step.report.skipped, pmi_step.report.warnings)
 ```
 
+## CLI
+
+Project semantic AP242 PMI directly from the command line via `--include-pmi`:
+
+```bash
+# Project AP242 PMI onto orthographic views (auto-dimensions disabled by default)
+techdraw generate part_ap242.step --include-pmi --strict -o part_pmi.svg
+
+# Combine PMI projection with automatic ISO 129-1 dimensions
+techdraw generate part_ap242.step --include-pmi --auto-dimensions -o part_pmi.pdf
+```
+
+See the [CLI User Guide](cli.md) for all formatting, layout, and title-block options.
+
 ## Reporting and scope
 
 `PmiProjectionReport` never drops unsupported entities silently:
@@ -74,5 +88,5 @@ print(len(pmi_step.report.projected), pmi_step.report.skipped, pmi_step.report.w
 - `lint_issues`: output of `run_sheet_lint(sheet)` when `run_lint=True`.
 
 Advanced features — boxed TED/basic dimensions, composite/multi-tier FCFs, compound datums
-(`A-B`), datum targets, graphic-only presentation fallback, and CLI `--include-pmi` — are tracked
-separately in `TD-29`.
+(`A-B`), datum targets, and graphic-only presentation fallback — are tracked in follow-up tasks
+(`TD-32`–`TD-34`).

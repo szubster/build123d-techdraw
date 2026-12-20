@@ -12,14 +12,18 @@ from ezdxf.filemanagement import readfile as read_dxf
 
 from build123d_techdraw.cli import (
     CLIError,
+    _report_pmi_diagnostics,
     main,
     parse_scale,
     parse_theme,
     parse_views,
     resolve_output_and_format,
 )
+from build123d_techdraw.core.step_pmi import StepPmiDocument
 from build123d_techdraw.core.view import ViewType
+from build123d_techdraw.layout.pmi_projection import PmiProjectionReport
 from build123d_techdraw.renderers.theme import Theme
+from tests.test_step_pmi import _write_ap242_fixture
 
 
 def test_parse_scale_variants() -> None:
@@ -290,6 +294,95 @@ def test_generate_from_step_file(tmp_path: Path) -> None:
     assert dxf_out.stat().st_size > 0
 
 
+def test_generate_from_step_with_include_pmi(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    step_path = tmp_path / "plate_ap242.step"
+    _write_ap242_fixture(step_path)
+
+    svg_pmi = tmp_path / "plate_pmi.svg"
+    code = main(["generate", str(step_path), "--include-pmi", "--strict", "-o", str(svg_pmi)])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert str(svg_pmi) in captured.out
+    assert captured.err == ""
+
+    pmi_svg_text = svg_pmi.read_text(encoding="utf-8")
+    assert 'class="gdt-fcf"' in pmi_svg_text
+    assert 'class="datum-symbol"' in pmi_svg_text
+    assert "±0.2" in pmi_svg_text
+    assert "⌀12 H" in pmi_svg_text
+
+    # Explicit --auto-dimensions re-enables auto-dimensioning alongside PMI.
+    svg_both = tmp_path / "plate_pmi_and_auto.svg"
+    assert (
+        main(
+            [
+                "generate",
+                str(step_path),
+                "--include-pmi",
+                "--auto-dimensions",
+                "-o",
+                str(svg_both),
+            ]
+        )
+        == 0
+    )
+    both_svg_text = svg_both.read_text(encoding="utf-8")
+    assert 'class="gdt-fcf"' in both_svg_text
+    assert both_svg_text.count('class="dim-text"') > pmi_svg_text.count('class="dim-text"')
+
+    # PDF export with --include-pmi succeeds cleanly.
+    pdf_pmi = tmp_path / "plate_pmi.pdf"
+    assert main(["generate", str(step_path), "--include-pmi", "-o", str(pdf_pmi)]) == 0
+    assert pdf_pmi.read_bytes().startswith(b"%PDF-")
+
+
+def test_generate_include_pmi_diagnostics(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Plain STEP without PMI emits a non-fatal warning on stderr and still generates output.
+    plain_step = tmp_path / "plain.step"
+    bd.export_step(bd.Box(40.0, 25.0, 10.0), str(plain_step))
+    plain_svg = tmp_path / "plain.svg"
+    assert main(["generate", str(plain_step), "--include-pmi", "-o", str(plain_svg)]) == 0
+    plain_err = capsys.readouterr().err
+    assert "[PMI WARNING] No semantic PMI entities found" in plain_err
+    assert "<svg" in plain_svg.read_text(encoding="utf-8")
+
+    # Isometric-only view list reports real skipped PMI entities on stderr.
+    ap242_step = tmp_path / "plate_ap242.step"
+    _write_ap242_fixture(ap242_step)
+    iso_svg = tmp_path / "iso_only.svg"
+    assert (
+        main(
+            [
+                "generate",
+                str(ap242_step),
+                "--include-pmi",
+                "--views",
+                "iso",
+                "-o",
+                str(iso_svg),
+            ]
+        )
+        == 0
+    )
+    iso_err = capsys.readouterr().err
+    assert "[PMI SKIPPED] No axis-aligned view found for linear PMI (80)." in iso_err
+
+    # Both warning and skipped report entries are surfaced cleanly on stderr.
+    pmi_doc = StepPmiDocument(shape=bd.Box(10.0, 10.0, 10.0), source_path=ap242_step)
+    report = PmiProjectionReport(
+        warnings=["Sample PMI warning."],
+        skipped=["Datum target 'A1' deferred."],
+    )
+    _report_pmi_diagnostics(pmi_doc, report)
+    diag_err = capsys.readouterr().err
+    assert "[PMI WARNING] Sample PMI warning." in diag_err
+    assert "[PMI SKIPPED] Datum target 'A1' deferred." in diag_err
+
+
 def test_lint_and_strict_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     bad_sheet_script = tmp_path / "bad_sheet.py"
     bad_sheet_script.write_text(
@@ -332,7 +425,18 @@ def test_cli_error_cases(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
         ["generate", str(empty_py), "--var", "does_not_exist", "-o", str(tmp_path / "out.svg")],
         ["generate", str(empty_py), "--var", "x", "-o", str(tmp_path / "out.svg")],
         ["generate", str(bad_ext), "-o", str(tmp_path / "out.svg")],
+        ["generate", str(empty_py), "--include-pmi", "-o", str(tmp_path / "out.svg")],
         ["generate", str(step_file), "--var", "part", "-o", str(tmp_path / "out.svg")],
+        ["generate", str(step_file), "--include-pmi", "-o", str(tmp_path / "out.svg")],
+        [
+            "generate",
+            str(step_file),
+            "--include-pmi",
+            "--var",
+            "part",
+            "-o",
+            str(tmp_path / "out.svg"),
+        ],
         ["generate", str(empty_py), "--size", "INVALID_PAPER"],
         ["generate", str(empty_py), "--theme", "invalid"],
         ["generate", str(empty_py), "--scale", "-2"],
@@ -365,3 +469,4 @@ def test_subprocess_entrypoints() -> None:
     )
     assert bin_res.returncode == 0
     assert "--theme" in bin_res.stdout
+    assert "--include-pmi" in bin_res.stdout
