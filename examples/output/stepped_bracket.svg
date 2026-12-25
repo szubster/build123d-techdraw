@@ -72,6 +72,7 @@
     .table-row-alt { fill: var(--table-row-alt); }
     .zone-text { fill: var(--text-muted); font-size: 2.8px; font-weight: bold; text-anchor: middle; }
     .tb-field-label { fill: var(--text-muted); font-size: 2.1px; font-weight: 600; letter-spacing: 0.2px; }
+    .tb-field-val { fill: var(--text-main); font-weight: 500; }
     .tb-field-val-sm { fill: var(--text-main); font-size: 2.6px; font-weight: 500; }
     .tb-field-val-bold { fill: var(--text-main); font-size: 3.4px; font-weight: 700; }
     .tb-title { fill: var(--text-accent); font-size: 3.0px; font-weight: 700; letter-spacing: 0.2px; }

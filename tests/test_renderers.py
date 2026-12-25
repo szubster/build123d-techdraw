@@ -337,3 +337,19 @@ def test_theme_coerce() -> None:
         assert Theme.coerce(raw) is Theme.DARK_BLUEPRINT
     with pytest.raises(ValueError, match="Unknown theme"):
         Theme.coerce("sepia")
+
+
+def test_tb_field_val_css_class_defined_for_both_themes() -> None:
+    """SurfaceFinishSymbol.process and WeldingSymbol.tail_text rely on .tb-field-val."""
+    from build123d_techdraw.annotations.callouts import WeldingSymbol
+    from build123d_techdraw.annotations.surface import SurfaceFinishSymbol
+    from build123d_techdraw.renderers.theme import generate_theme_css
+
+    for theme in (Theme.DARK_BLUEPRINT, Theme.ISO_WHITE):
+        css = generate_theme_css(theme)
+        assert ".tb-field-val { fill: var(--text-main); font-weight: 500; }" in css
+
+    surface_svg = SurfaceFinishSymbol(position=(10.0, 20.0), ra_value="Ra 1.6", process="GROUND")
+    weld_svg = WeldingSymbol(target=(10.0, 20.0), tail_text="GMAW 135")
+    assert 'class="tb-field-val"' in surface_svg.to_svg()
+    assert 'class="tb-field-val"' in weld_svg.to_svg()
