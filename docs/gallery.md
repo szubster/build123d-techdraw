@@ -353,4 +353,24 @@ uv run python examples/generate_all.py
   </div>
 </div>
 
+<div class="td-gallery-card">
+  <div class="td-gallery-media">
+    <img src="../assets/examples/composite_gdt_fixture.svg#only-dark" alt="Composite GD&T Fixture Plate">
+    <img src="../assets/examples/composite_gdt_fixture_white.svg#only-light" alt="Composite GD&T Fixture Plate">
+  </div>
+  <div class="td-gallery-body">
+    <h3>Composite GD&amp;T &amp; Datum Targets</h3>
+    <p>ISO 1101 / ISO 5459 fixture plate featuring a composite two-tier position frame (<code>FeatureControlFrameTier</code>), a stacked position + perpendicularity frame, compound datums with cell modifiers (<code>B-C Ⓜ</code>, <code>D Ⓛ</code> via <code>DatumRef</code>), and circular, rectangular, and point <code>DatumTarget</code> frames with 0 lint issues.</p>
+    <div class="td-gallery-meta">
+      <span class="td-badge">ISO 1101</span>
+      <span class="td-badge">ISO 5459</span>
+      <span class="td-badge">Composite FCF</span>
+    </div>
+    <div class="td-gallery-links">
+      <a href="https://github.com/szubster/build123d-techdraw/blob/main/examples/composite_gdt_fixture.py" target="_blank" rel="noopener">Source Script &#8599;</a>
+      <a href="../user-guide/gdt-and-symbols/">User Guide &rarr;</a>
+    </div>
+  </div>
+</div>
+
 </div>

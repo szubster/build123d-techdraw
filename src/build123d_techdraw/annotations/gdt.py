@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import html
 import math
+from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +13,7 @@ import build123d as bd
 
 from build123d_techdraw.annotations.anchors import Anchor
 from build123d_techdraw.annotations.base import Annotation, BBox2D
-from build123d_techdraw.annotations.dimensions import render_arrowhead
+from build123d_techdraw.annotations.dimensions import format_dimension_value, render_arrowhead
 from build123d_techdraw.annotations.resolver import (
     ensure_anchor,
     is_topological_entity,
@@ -96,22 +98,123 @@ def outward_sheet_direction(
     return (dx / length, dy / length)
 
 
+def _resolve_target_anchor(
+    raw_target: Any, view: SheetView
+) -> tuple[Any, tuple[float, float], bool, str | None]:
+    """Bind ``raw_target`` to an ``Anchor`` and resolve its sheet point and stale state."""
+    bound = raw_target
+    if not isinstance(bound, (tuple, list)):
+        bound = ensure_anchor(bound, view.shape) or bound
+    pt = resolve_point_to_sheet(bound, view)
+    if isinstance(bound, Anchor) and bound.is_stale:
+        return bound, stale_point_to_sheet(bound, view) or pt, True, bound.stale_reason
+    return bound, pt, False, None
+
+
+def _attach_to_active_context(annotation: Annotation, view: SheetView | None, attach: Any) -> None:
+    """Attach ``annotation`` to ``view`` (or active view/sheet context)."""
+    target_view = view or CURRENT_VIEW.get()
+    if target_view is not None:
+        attach(target_view)
+    else:
+        target_sheet = CURRENT_SHEET.get()
+        if target_sheet is not None and annotation not in target_sheet.annotations:
+            target_sheet.annotations.append(annotation)
+
+
+class DatumTargetType(Enum):
+    """ISO 5459 datum target geometry kinds."""
+
+    POINT = "point"
+    LINE = "line"
+    CIRCLE = "circle"
+    RECTANGLE = "rectangle"
+    AREA = "area"
+
+
+@dataclass(frozen=True)
+class DatumRef:
+    """One datum compartment in a Feature Control Frame (ISO 1101 / ISO 5459).
+
+    Supports a single datum (``"A"``), a compound/common datum (``("A", "B")`` -> ``"A-B"``),
+    per-datum modifiers via nested ``DatumRef`` entries (``"A Ⓜ-B Ⓛ"``), and compartment-level
+    ISO modifiers (e.g. ``("Ⓜ",)``).
+    """
+
+    label: str | tuple[str | DatumRef, ...]
+    modifiers: tuple[str, ...] = ()
+
+    def formatted(self) -> str:
+        """Render the compartment text (e.g. ``'A'``, ``'A-B'``, ``'A Ⓜ'``, ``'A-B Ⓜ'``)."""
+        if isinstance(self.label, tuple):
+            parts = [
+                part.formatted() if isinstance(part, DatumRef) else part for part in self.label
+            ]
+            base = "-".join(p for p in parts if p)
+        else:
+            base = self.label
+        extras = [m for m in self.modifiers if m]
+        return " ".join([base, *extras]) if extras else base
+
+
+@dataclass(frozen=True)
+class FeatureControlFrameTier:
+    """One horizontal segment (tier) of a single- or multi-tier Feature Control Frame (ISO 1101)."""
+
+    characteristic: GDTCharacteristic
+    tolerance_value: str
+    datum_refs: tuple[str | DatumRef, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.characteristic in FORM_CHARACTERISTICS and self.formatted_datums():
+            raise ValueError(
+                f"{self.characteristic.name} is an ISO 1101 form tolerance and must not reference "
+                "a datum; use an orientation tolerance (e.g. PARALLELISM) to relate it to a datum."
+            )
+
+    def formatted_datums(self) -> tuple[str, ...]:
+        """Return non-empty formatted datum compartment strings in precedence order."""
+        out: list[str] = []
+        for ref in self.datum_refs:
+            text = ref.formatted() if isinstance(ref, DatumRef) else ref
+            if text:
+                out.append(text)
+        return tuple(out)
+
+
+@dataclass(frozen=True)
+class FeatureControlFrameLayout:
+    """Computed paper-space dimensions (mm) for a single- or multi-tier Feature Control Frame."""
+
+    sym_w: float
+    tol_w: float
+    tier_datums: tuple[tuple[str, ...], ...]
+    tier_datum_widths: tuple[tuple[float, ...], ...]
+    tier_widths: tuple[float, ...]
+    total_w: float
+    total_h: float
+
+
 class FeatureControlFrame(Annotation):
-    """ISO 1101 Feature Control Frame ([ Symbol | Tolerance | Datum A | Datum B | Datum C ]).
+    """ISO 1101 Feature Control Frame (single-tier, stacked, or composite multi-tier).
+
+    Supports arbitrary datum reference counts (no 3-datum cap), compound datums (``"A-B"`` or
+    ``DatumRef(("A", "B"))``), datum cell modifiers (``DatumRef("A", ("Ⓜ",))``), and multi-tier
+    frames via ``tiers`` (with ``composite=True`` sharing one leading characteristic cell).
 
     Raises:
-        ValueError: if a form characteristic (``FORM_CHARACTERISTICS``: straightness, flatness,
-            circularity, cylindricity) is given datum references. ISO 1101 form tolerances
-            apply to the feature alone and never reference a datum.
+        ValueError: if any tier gives a form characteristic (``FORM_CHARACTERISTICS``) datum
+            references, if ``tiers`` is empty, or if ``composite=True`` spans mismatched
+            characteristics.
     """
 
     def __init__(
         self,
         characteristic: GDTCharacteristic = GDTCharacteristic.FLATNESS,
         tolerance_value: str = "0.05",
-        datum_a: str | None = None,
-        datum_b: str | None = None,
-        datum_c: str | None = None,
+        datum_a: str | DatumRef | None = None,
+        datum_b: str | DatumRef | None = None,
+        datum_c: str | DatumRef | None = None,
         position: tuple[float, float] | None = None,
         target: Any = None,
         leader_offset: tuple[float, float] = (12.0, -10.0),
@@ -119,16 +222,16 @@ class FeatureControlFrame(Annotation):
         symbol_font_size: float = 3.6,
         text_font_size: float = 3.0,
         leader_target: tuple[float, float] | None = None,
-        datum_refs: list[str] | None = None,
+        datum_refs: Sequence[str | DatumRef] | None = None,
         view: SheetView | None = None,
         *,
         anchor: Any = None,
+        tiers: Sequence[FeatureControlFrameTier] | None = None,
+        composite: bool = False,
     ):
         if target is None and anchor is not None:
             target = anchor
 
-        self.characteristic = characteristic
-        self.tolerance_value = tolerance_value
         self.frame_height = frame_height
         self.symbol_font_size = symbol_font_size
         self.text_font_size = text_font_size
@@ -139,23 +242,34 @@ class FeatureControlFrame(Annotation):
         self._explicit_coords = False
         self.anchor_stale = False
         self.stale_reason: str | None = None
+        self.composite = composite
 
-        if datum_refs:
-            self.datum_a = datum_refs[0] if len(datum_refs) > 0 else None
-            self.datum_b = datum_refs[1] if len(datum_refs) > 1 else None
-            self.datum_c = datum_refs[2] if len(datum_refs) > 2 else None
+        if tiers is not None:
+            if not tiers:
+                raise ValueError("FeatureControlFrame requires at least one tier.")
+            self.tiers: tuple[FeatureControlFrameTier, ...] = tuple(tiers)
+            if composite:
+                first_char = self.tiers[0].characteristic
+                if any(t.characteristic != first_char for t in self.tiers[1:]):
+                    raise ValueError(
+                        "Composite FeatureControlFrame tiers must share the same GDTCharacteristic."
+                    )
+            self.characteristic = self.tiers[0].characteristic
+            self.tolerance_value = self.tiers[0].tolerance_value
         else:
-            self.datum_a = datum_a
-            self.datum_b = datum_b
-            self.datum_c = datum_c
-
-        if characteristic in FORM_CHARACTERISTICS and (
-            self.datum_a or self.datum_b or self.datum_c
-        ):
-            raise ValueError(
-                f"{characteristic.name} is an ISO 1101 form tolerance and must not reference a "
-                "datum; use an orientation tolerance (e.g. PARALLELISM) to relate it to a datum."
+            raw_datums: tuple[str | DatumRef, ...]
+            if datum_refs is not None:
+                raw_datums = tuple(d for d in datum_refs if d)
+            else:
+                raw_datums = tuple(d for d in (datum_a, datum_b, datum_c) if d is not None and d)
+            primary = FeatureControlFrameTier(
+                characteristic=characteristic,
+                tolerance_value=tolerance_value,
+                datum_refs=raw_datums,
             )
+            self.tiers = (primary,)
+            self.characteristic = primary.characteristic
+            self.tolerance_value = primary.tolerance_value
 
         if position is not None:
             self.position = (float(position[0]), float(position[1]))
@@ -172,13 +286,12 @@ class FeatureControlFrame(Annotation):
         else:
             self.leader_target = None
 
-        target_view = view or CURRENT_VIEW.get()
-        if target_view is not None:
-            self._attach_to_view(target_view)
-        else:
-            target_sheet = CURRENT_SHEET.get()
-            if target_sheet is not None and self not in target_sheet.annotations:
-                target_sheet.annotations.append(self)
+        _attach_to_active_context(self, view, self._attach_to_view)
+
+    @property
+    def datum_refs(self) -> tuple[str, ...]:
+        """Formatted datum compartment strings for the primary (top) tier."""
+        return self.tiers[0].formatted_datums()
 
     def _rebind_to_view(self, view: SheetView) -> None:
         if not self._explicit_coords:
@@ -188,17 +301,9 @@ class FeatureControlFrame(Annotation):
     def _attach_to_view(self, view: SheetView) -> None:
         self.view = view
         if not self.resolved and self.target is not None:
-            if not isinstance(self.target, (tuple, list)):
-                self.target = ensure_anchor(self.target, view.shape) or self.target
-            target_pt = resolve_point_to_sheet(self.target, view)
-            if isinstance(self.target, Anchor) and self.target.is_stale:
-                self.anchor_stale = True
-                self.stale_reason = self.target.stale_reason
-                target_pt = stale_point_to_sheet(self.target, view) or target_pt
-            else:
-                self.anchor_stale = False
-                self.stale_reason = None
-
+            self.target, target_pt, self.anchor_stale, self.stale_reason = _resolve_target_anchor(
+                self.target, view
+            )
             self.leader_target = target_pt
             if not self.position_explicit:
                 self.position = (
@@ -212,60 +317,138 @@ class FeatureControlFrame(Annotation):
 
         self._register(view)
 
-    def _frame_layout(self) -> tuple[float, float, float, list[str], float]:
-        """Return ``(sym_w, tol_w, datum_w, datums, total_w)`` in sheet mm."""
+    def frame_layout(self) -> FeatureControlFrameLayout:
+        """Compute paper-space compartment widths and overall extents (mm)."""
         sym_w = 7.0
-        tol_w = max(14.0, len(self.tolerance_value) * 2.2 + 4.0)
-        datums = [d for d in (self.datum_a, self.datum_b, self.datum_c) if d]
-        datum_w = 7.0
-        total_w = sym_w + tol_w + len(datums) * datum_w
-        return sym_w, tol_w, datum_w, datums, total_w
+        tol_w = max(14.0, max(len(t.tolerance_value) * 2.2 + 4.0 for t in self.tiers))
+        tier_datums: list[tuple[str, ...]] = []
+        tier_datum_widths: list[tuple[float, ...]] = []
+        tier_widths: list[float] = []
+        for tier in self.tiers:
+            datums = tier.formatted_datums()
+            widths = tuple(max(7.0, len(d) * 2.2 + 3.0) for d in datums)
+            tier_datums.append(datums)
+            tier_datum_widths.append(widths)
+            tier_widths.append(sym_w + tol_w + sum(widths))
+        return FeatureControlFrameLayout(
+            sym_w=sym_w,
+            tol_w=tol_w,
+            tier_datums=tuple(tier_datums),
+            tier_datum_widths=tuple(tier_datum_widths),
+            tier_widths=tuple(tier_widths),
+            total_w=max(tier_widths),
+            total_h=self.frame_height * len(self.tiers),
+        )
 
     def bounding_box_2d(self) -> BBox2D:
         x, y = self.position
-        _, _, _, _, total_w = self._frame_layout()
-        return (x, y, x + total_w, y + self.frame_height)
+        layout = self.frame_layout()
+        return (x, y, x + layout.total_w, y + layout.total_h)
 
-    def to_svg(self) -> str:
+    def _leader_svg(self, layout: FeatureControlFrameLayout) -> str:
+        if self.leader_target is None:
+            return ""
         x, y = self.position
         h = self.frame_height
-        sym_w, tol_w, datum_w, datums, total_w = self._frame_layout()
-
-        leader_svg = ""
-        if self.leader_target is not None:
-            tx, ty = self.leader_target
+        tx, ty = self.leader_target
+        if len(self.tiers) == 1:
+            total_w = layout.total_w
             att_x = x if tx < x else (x + total_w if tx > x + total_w else x + total_w / 2.0)
             att_y = y + h / 2.0
-            dx = att_x - tx
-            dy = att_y - ty
-            dist = math.hypot(dx, dy)
-            arrow_svg = (
-                render_arrowhead(tx, ty, -dx, -dy, length=2.5, half_width=0.7) if dist > 0 else ""
-            )
-            leader_svg = f"""
+        elif tx < x:
+            att_x = x
+            att_y = y + layout.total_h / 2.0
+        elif tx > x + layout.total_w:
+            att_x = x + layout.tier_widths[0]
+            att_y = y + h / 2.0
+        else:
+            att_x = x + layout.tier_widths[0] / 2.0
+            att_y = y if ty < y else y + layout.total_h
+        dx = att_x - tx
+        dy = att_y - ty
+        dist = math.hypot(dx, dy)
+        arrow_svg = (
+            render_arrowhead(tx, ty, -dx, -dy, length=2.5, half_width=0.7) if dist > 0 else ""
+        )
+        return f"""
             {arrow_svg}
             <line x1="{tx:.2f}" y1="{ty:.2f}" x2="{att_x:.2f}" y2="{att_y:.2f}" class="dim-line" stroke-width="0.3"/>
             """
 
-        elements: list[str] = [
-            leader_svg,
-            f'<rect x="{x:.2f}" y="{y:.2f}" width="{total_w:.2f}" height="{h:.2f}" class="title-bg" stroke-width="0.35"/>',
-            f'<line x1="{x + sym_w:.2f}" y1="{y:.2f}" x2="{x + sym_w:.2f}" y2="{y + h:.2f}" class="border-sub" stroke-width="0.3"/>',
-            # Characteristic symbol
-            f'<text x="{x + sym_w / 2.0:.2f}" y="{y + h * 0.68:.2f}" class="tb-title" text-anchor="middle" font-size="{self.symbol_font_size:.2f}">{self.characteristic.value}</text>',
-            # Tolerance value
-            f'<text x="{x + sym_w + tol_w / 2.0:.2f}" y="{y + h * 0.68:.2f}" class="dim-text" text-anchor="middle" font-size="{self.text_font_size:.2f}">{html.escape(self.tolerance_value)}</text>',
-        ]
+    def _tier_datum_cells_svg(
+        self,
+        start_x: float,
+        row_y: float,
+        datums: tuple[str, ...],
+        widths: tuple[float, ...],
+    ) -> list[str]:
+        h = self.frame_height
+        out: list[str] = []
+        curr_x = start_x
+        for d, cell_w in zip(datums, widths, strict=True):
+            out.append(
+                f'<line x1="{curr_x:.2f}" y1="{row_y:.2f}" x2="{curr_x:.2f}" y2="{row_y + h:.2f}" class="border-sub" stroke-width="0.3"/>'
+            )
+            out.append(
+                f'<text x="{curr_x + cell_w / 2.0:.2f}" y="{row_y + h * 0.68:.2f}" class="tb-field-val-bold" text-anchor="middle" font-size="{self.text_font_size:.2f}">{html.escape(d)}</text>'
+            )
+            curr_x += cell_w
+        return out
 
-        curr_x = x + sym_w + tol_w
-        for d in datums:
-            elements.append(
-                f'<line x1="{curr_x:.2f}" y1="{y:.2f}" x2="{curr_x:.2f}" y2="{y + h:.2f}" class="border-sub" stroke-width="0.3"/>'
+    def to_svg(self) -> str:
+        x, y = self.position
+        h = self.frame_height
+        layout = self.frame_layout()
+        sym_w = layout.sym_w
+        tol_w = layout.tol_w
+        elements: list[str] = [self._leader_svg(layout)]
+
+        if self.composite and len(self.tiers) > 1:
+            # Shared tall characteristic symbol compartment spanning all tiers.
+            elements.extend(
+                [
+                    f'<rect x="{x:.2f}" y="{y:.2f}" width="{sym_w:.2f}" height="{layout.total_h:.2f}" class="title-bg" stroke-width="0.35"/>',
+                    f'<text x="{x + sym_w / 2.0:.2f}" y="{y + layout.total_h / 2.0 + self.symbol_font_size * 0.30:.2f}" class="tb-title" text-anchor="middle" font-size="{self.symbol_font_size:.2f}">{self.tiers[0].characteristic.value}</text>',
+                ]
             )
-            elements.append(
-                f'<text x="{curr_x + datum_w / 2.0:.2f}" y="{y + h * 0.68:.2f}" class="tb-field-val-bold" text-anchor="middle" font-size="{self.text_font_size:.2f}">{html.escape(d)}</text>'
-            )
-            curr_x += datum_w
+            for idx, tier in enumerate(self.tiers):
+                row_y = y + idx * h
+                rest_w = layout.tier_widths[idx] - sym_w
+                elements.extend(
+                    [
+                        f'<rect x="{x + sym_w:.2f}" y="{row_y:.2f}" width="{rest_w:.2f}" height="{h:.2f}" class="title-bg" stroke-width="0.35"/>',
+                        f'<text x="{x + sym_w + tol_w / 2.0:.2f}" y="{row_y + h * 0.68:.2f}" class="dim-text" text-anchor="middle" font-size="{self.text_font_size:.2f}">{html.escape(tier.tolerance_value)}</text>',
+                    ]
+                )
+                elements.extend(
+                    self._tier_datum_cells_svg(
+                        x + sym_w + tol_w,
+                        row_y,
+                        layout.tier_datums[idx],
+                        layout.tier_datum_widths[idx],
+                    )
+                )
+        else:
+            # Single-tier or stacked independent tiers (each row owns its symbol cell).
+            for idx, tier in enumerate(self.tiers):
+                row_y = y + idx * h
+                row_w = layout.tier_widths[idx]
+                elements.extend(
+                    [
+                        f'<rect x="{x:.2f}" y="{row_y:.2f}" width="{row_w:.2f}" height="{h:.2f}" class="title-bg" stroke-width="0.35"/>',
+                        f'<line x1="{x + sym_w:.2f}" y1="{row_y:.2f}" x2="{x + sym_w:.2f}" y2="{row_y + h:.2f}" class="border-sub" stroke-width="0.3"/>',
+                        f'<text x="{x + sym_w / 2.0:.2f}" y="{row_y + h * 0.68:.2f}" class="tb-title" text-anchor="middle" font-size="{self.symbol_font_size:.2f}">{tier.characteristic.value}</text>',
+                        f'<text x="{x + sym_w + tol_w / 2.0:.2f}" y="{row_y + h * 0.68:.2f}" class="dim-text" text-anchor="middle" font-size="{self.text_font_size:.2f}">{html.escape(tier.tolerance_value)}</text>',
+                    ]
+                )
+                elements.extend(
+                    self._tier_datum_cells_svg(
+                        x + sym_w + tol_w,
+                        row_y,
+                        layout.tier_datums[idx],
+                        layout.tier_datum_widths[idx],
+                    )
+                )
 
         return f'<g class="gdt-fcf">{"".join(elements)}</g>'
 
@@ -322,13 +505,7 @@ class DatumFeatureSymbol(Annotation):
             self.resolved = True
             self._explicit_coords = True
 
-        target_view = view or CURRENT_VIEW.get()
-        if target_view is not None:
-            self._attach_to_view(target_view)
-        else:
-            target_sheet = CURRENT_SHEET.get()
-            if target_sheet is not None and self not in target_sheet.annotations:
-                target_sheet.annotations.append(self)
+        _attach_to_active_context(self, view, self._attach_to_view)
 
     def _rebind_to_view(self, view: SheetView) -> None:
         if not self._explicit_coords:
@@ -338,16 +515,9 @@ class DatumFeatureSymbol(Annotation):
     def _attach_to_view(self, view: SheetView) -> None:
         self.view = view
         if not self.resolved and self.raw_target is not None:
-            if not isinstance(self.raw_target, (tuple, list)):
-                self.raw_target = ensure_anchor(self.raw_target, view.shape) or self.raw_target
-            self.target = resolve_point_to_sheet(self.raw_target, view)
-            if isinstance(self.raw_target, Anchor) and self.raw_target.is_stale:
-                self.anchor_stale = True
-                self.stale_reason = self.raw_target.stale_reason
-                self.target = stale_point_to_sheet(self.raw_target, view) or self.target
-            else:
-                self.anchor_stale = False
-                self.stale_reason = None
+            self.raw_target, self.target, self.anchor_stale, self.stale_reason = (
+                _resolve_target_anchor(self.raw_target, view)
+            )
             if self._auto_direction:
                 entity = (
                     self.raw_target.last_resolved_entity
@@ -421,3 +591,198 @@ class DatumFeatureSymbol(Annotation):
 
 # Familiar build123d-style alias
 DatumFeature = DatumFeatureSymbol
+
+
+class DatumTarget(Annotation):
+    """ISO 5459 datum target frame: divided circle with optional area size and target ID.
+
+    The circular frame is divided horizontally: the upper half shows the target area size
+    (e.g. ``'⌀5'`` or ``'8×4'``) when applicable, and the lower half shows the datum target
+    identifier (e.g. ``'A1'``). A leader connects the circle perimeter to the on-feature
+    target symbol (``×`` for point/line targets or a dot for area targets).
+    """
+
+    _CROSS_HALF_MM = 1.4
+
+    def __init__(
+        self,
+        label: str = "A1",
+        target: Any = None,
+        target_type: DatumTargetType = DatumTargetType.POINT,
+        area_text: str | None = None,
+        position: tuple[float, float] | None = None,
+        leader_offset: tuple[float, float] = (12.0, -10.0),
+        diameter: float = 9.0,
+        font_size: float = 2.4,
+        view: SheetView | None = None,
+        *,
+        anchor: Any = None,
+    ):
+        if target is None and anchor is not None:
+            target = anchor
+
+        cleaned_label = label.strip()
+        if not cleaned_label:
+            raise ValueError("DatumTarget label must not be empty.")
+        if diameter <= 0.0:
+            raise ValueError(f"DatumTarget diameter must be positive, got {diameter!r}.")
+
+        self.label = cleaned_label
+        self.target_type = target_type
+        self.area_text = area_text.strip() if area_text and area_text.strip() else None
+        self.leader_offset = leader_offset
+        self.diameter = diameter
+        self.font_size = font_size
+        self.view = view
+        self.raw_target = target
+        self.resolved = False
+        self._explicit_coords = False
+        self.anchor_stale = False
+        self.stale_reason: str | None = None
+
+        self.target_point: tuple[float, float] | None = None
+        if (
+            target is not None
+            and not is_topological_entity(target)
+            and isinstance(target, (tuple, list))
+        ):
+            self.target_point = (float(target[0]), float(target[1]))
+            self.resolved = True
+            self._explicit_coords = True
+
+        if position is not None:
+            self.position = (float(position[0]), float(position[1]))
+            self.position_explicit = True
+        elif self.target_point is not None:
+            self.position = (
+                self.target_point[0] + self.leader_offset[0],
+                self.target_point[1] + self.leader_offset[1],
+            )
+            self.position_explicit = False
+        else:
+            self.position = (100.0, 100.0)
+            self.position_explicit = False
+
+        _attach_to_active_context(self, view, self._attach_to_view)
+
+    @staticmethod
+    def format_area_text(
+        target_type: DatumTargetType,
+        length: float | None = None,
+        width: float | None = None,
+    ) -> str | None:
+        """Format ISO 5459 upper-half target area text from geometry dimensions."""
+        if target_type is DatumTargetType.CIRCLE and length is not None and length > 0.0:
+            return f"⌀{format_dimension_value(length, precision=4)}"
+        if (
+            target_type is DatumTargetType.RECTANGLE
+            and length is not None
+            and length > 0.0
+            and width is not None
+            and width > 0.0
+        ):
+            return (
+                f"{format_dimension_value(length, precision=4)}"
+                f"×{format_dimension_value(width, precision=4)}"
+            )
+        if target_type is DatumTargetType.LINE and length is not None and length > 0.0:
+            return format_dimension_value(length, precision=4)
+        return None
+
+    def radius(self) -> float:
+        """Return effective paper-space circle radius (mm), expanding to fit wide labels."""
+        max_chars = max(len(self.label), len(self.area_text or ""))
+        eff_diam = max(self.diameter, max_chars * (self.font_size * 0.72) + 2.8)
+        return eff_diam / 2.0
+
+    def _rebind_to_view(self, view: SheetView) -> None:
+        if not self._explicit_coords:
+            self.resolved = False
+            self._attach_to_view(view)
+
+    def _attach_to_view(self, view: SheetView) -> None:
+        self.view = view
+        if not self.resolved and self.raw_target is not None:
+            self.raw_target, pt, self.anchor_stale, self.stale_reason = _resolve_target_anchor(
+                self.raw_target, view
+            )
+            self.target_point = pt
+            if not self.position_explicit:
+                self.position = (
+                    pt[0] + self.leader_offset[0],
+                    pt[1] + self.leader_offset[1],
+                )
+            self.resolved = True
+        elif not self.resolved and self.raw_target is None and not self.position_explicit:
+            self.position = (view.center_x, view.center_y)
+            self.resolved = True
+
+        self._register(view)
+
+    def bounding_box_2d(self) -> BBox2D:
+        cx, cy = self.position
+        r = self.radius()
+        xs = [cx - r, cx + r]
+        ys = [cy - r, cy + r]
+        if self.target_point is not None:
+            tx, ty = self.target_point
+            pad = (
+                self._CROSS_HALF_MM
+                if self.target_type
+                in (
+                    DatumTargetType.POINT,
+                    DatumTargetType.LINE,
+                )
+                else 0.7
+            )
+            xs.extend([tx - pad, tx + pad])
+            ys.extend([ty - pad, ty + pad])
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def to_svg(self) -> str:
+        cx, cy = self.position
+        r = self.radius()
+        elements: list[str] = []
+
+        if self.target_point is not None:
+            tx, ty = self.target_point
+            dx = cx - tx
+            dy = cy - ty
+            dist = math.hypot(dx, dy)
+            if dist > r:
+                end_x = cx - (dx / dist) * r
+                end_y = cy - (dy / dist) * r
+            else:
+                end_x, end_y = cx, cy
+
+            if self.target_type in (DatumTargetType.POINT, DatumTargetType.LINE):
+                c = self._CROSS_HALF_MM
+                elements.append(
+                    f'<line x1="{tx - c:.2f}" y1="{ty - c:.2f}" x2="{tx + c:.2f}" y2="{ty + c:.2f}" class="dim-line" stroke-width="0.35"/>'
+                )
+                elements.append(
+                    f'<line x1="{tx - c:.2f}" y1="{ty + c:.2f}" x2="{tx + c:.2f}" y2="{ty - c:.2f}" class="dim-line" stroke-width="0.35"/>'
+                )
+                if dist > 0.0:
+                    elements.append(render_arrowhead(tx, ty, -dx, -dy, length=2.5, half_width=0.7))
+            else:
+                elements.append(f'<circle cx="{tx:.2f}" cy="{ty:.2f}" r="0.70" class="dim-arrow"/>')
+            elements.append(
+                f'<line x1="{tx:.2f}" y1="{ty:.2f}" x2="{end_x:.2f}" y2="{end_y:.2f}" class="dim-line" stroke-width="0.3"/>'
+            )
+
+        elements.extend(
+            [
+                f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" class="title-bg" stroke-width="0.35"/>',
+                f'<line x1="{cx - r:.2f}" y1="{cy:.2f}" x2="{cx + r:.2f}" y2="{cy:.2f}" class="border-sub" stroke-width="0.3"/>',
+            ]
+        )
+        if self.area_text:
+            elements.append(
+                f'<text x="{cx:.2f}" y="{cy - r * 0.25:.2f}" class="dim-text" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(self.area_text)}</text>'
+            )
+        elements.append(
+            f'<text x="{cx:.2f}" y="{cy + r * 0.62:.2f}" class="tb-field-val-bold" text-anchor="middle" font-size="{self.font_size:.2f}">{html.escape(self.label)}</text>'
+        )
+
+        return f'<g class="datum-target">{"".join(elements)}</g>'

@@ -536,7 +536,7 @@ def _place_geom_tolerance(
         position=base_xy,
         frame_height=options.fcf_frame_height,
     )
-    _, _, _, _, frame_w = probe._frame_layout()
+    frame_w = probe.frame_layout().total_w
     frame_h = probe.frame_height
 
     ref = gt.refs[0] if gt.refs else None

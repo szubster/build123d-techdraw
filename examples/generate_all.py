@@ -26,6 +26,7 @@ DETERMINISTIC_SVG_PREFIXES: tuple[str, ...] = (
     "custom_title_block_template",
     "machined_housing_features",
     "step_ap242_pmi",
+    "composite_gdt_fixture",
 )
 
 # Examples whose outputs depend on GPU/Vulkan shader rasterization and are verified perceptually
@@ -58,6 +59,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
     from algebraic_mode_bracket import generate_algebraic_mode_drawing
     from assembly_bom import generate_assembly_bom
     from builder_mode_bracket import generate_builder_mode_drawing
+    from composite_gdt_fixture import generate_composite_gdt_fixture
     from custom_title_block_template import generate_custom_title_block_template
     from gpu_hlr_assembly import generate_gpu_hlr_assembly
     from interactive_3d_blueprint import generate_interactive_3d_blueprint
@@ -93,6 +95,7 @@ def generate_all(output_dir: Path, sync_docs: bool = True, include_gpu: bool | N
         ("Custom Title Block Template", generate_custom_title_block_template),
         ("Machined Housing Features", generate_machined_housing_features),
         ("STEP AP242 PMI", generate_step_ap242_pmi),
+        ("Composite GD&T Fixture", generate_composite_gdt_fixture),
     ]
 
     gpu_generators: list[tuple[str, Callable[[Path], None]]] = [

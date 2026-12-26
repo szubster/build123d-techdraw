@@ -189,6 +189,7 @@ class DXFRenderer:
                     "balloon-text",
                     "gdt-fcf",
                     "datum-symbol",
+                    "datum-target",
                     "surface-finish-symbol",
                     "welding-symbol",
                     "notes-text",

@@ -94,6 +94,50 @@ layout.front.add_datum_symbol(
 )
 ```
 
+### Composite FCFs, Compound Datums & Datum Targets
+
+![Composite GD&T Fixture Plate](../assets/examples/composite_gdt_fixture.svg#only-dark)
+![Composite GD&T Fixture Plate](../assets/examples/composite_gdt_fixture_white.svg#only-light)
+
+See the full runnable example at [`examples/composite_gdt_fixture.py`](https://github.com/szubster/build123d-techdraw/blob/main/examples/composite_gdt_fixture.py).
+
+`FeatureControlFrame` accepts arbitrary datum counts via `datum_refs` (no 3-datum cap),
+compound datums and cell modifiers via `DatumRef`, and composite or stacked multi-tier frames
+via `tiers` (`FeatureControlFrameTier`):
+
+```python
+from build123d_techdraw import (
+    DatumRef,
+    DatumTarget,
+    DatumTargetType,
+    FeatureControlFrame,
+    FeatureControlFrameTier,
+    GDTCharacteristic,
+)
+
+# Composite two-tier position frame with compound datum A-B and modifiers
+FeatureControlFrame(
+    tiers=[
+        FeatureControlFrameTier(
+            GDTCharacteristic.POSITION,
+            "⌀0.5 Ⓜ",
+            (DatumRef(("A", "B"), ("Ⓜ",)), "C"),
+        ),
+        FeatureControlFrameTier(GDTCharacteristic.POSITION, "⌀0.1 Ⓜ", ("A",)),
+    ],
+    composite=True,
+    position=(120.0, 80.0),
+)
+
+# ISO 5459 datum target frame (circular area Ø5, target A1)
+DatumTarget(
+    label="A1",
+    target=(90.0, 95.0),
+    target_type=DatumTargetType.CIRCLE,
+    area_text=DatumTarget.format_area_text(DatumTargetType.CIRCLE, 5.0),
+)
+```
+
 ---
 
 ## 🪚 Surface Texture Symbols (ISO 1302)

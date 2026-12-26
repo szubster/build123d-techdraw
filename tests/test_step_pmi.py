@@ -340,12 +340,31 @@ def test_resolve_angle_to_sheet_edge_on_planar_faces() -> None:
     assert apex[1] == pytest.approx(right_view.max_y, abs=0.5)
 
 
-def test_pdf_unicode_gdt_glyphs_avoid_tofu_box() -> None:
-    """ISO 1101 GD&T and material modifiers resolve to real vector outlines in PDF."""
+def test_pdf_unicode_gdt_glyphs_avoid_tofu_box(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ISO 1101/5459 GD&T, datum-target, and modifier glyphs resolve to real outlines in PDF."""
+    import os
+
+    import matplotlib
+    from matplotlib import ft2font
+
+    import build123d_techdraw.renderers.pdf as pdf_mod
+
     tofu_stream = b"600 0 60 0 540 700 d1 60 0 480 700 re 110 50 380 600 re f*"
-    for ch in ("⌀", "⌖", "⏥", "⌭", "⌓", "⌒", "⟂", "∥", "◎", "Ⓜ", "Ⓛ", "Ⓟ", "Ⓕ", "Ⓣ", "Ⓡ"):
-        _, _, stream = _get_unicode_glyph_charproc(ord(ch), bold=False)
-        assert stream != tofu_stream, f"Glyph {ch!r} (U+{ord(ch):04X}) fell back to tofu box"
+    glyphs = "⌀⌖⏥—○⌭⌓⌒⟂∥∠◎⌯↗⇗⌰□⊥×−–ⓂⓁⓈⒻⓅⓉⓊⒶⓍⓏⓇⒺⒸ"
+
+    # Also verify with only matplotlib's bundled STIXGeneral fallback (simulates minimal CI hosts).
+    stix_path = os.path.join(matplotlib.get_data_path(), "fonts", "ttf", "STIXGeneral.ttf")
+    for bundled_only in (False, True):
+        if bundled_only:
+            monkeypatch.setattr(pdf_mod, "_SYMBOL_FT_CACHE", [ft2font.FT2Font(stix_path)])
+            monkeypatch.setattr(pdf_mod, "_GLYPH_OUTLINE_CACHE", {})
+        for bold in (False, True):
+            for ch in glyphs:
+                _, _, stream = _get_unicode_glyph_charproc(ord(ch), bold=bold)
+                assert stream != tofu_stream, (
+                    f"Glyph {ch!r} (U+{ord(ch):04X}, bold={bold}, bundled_only={bundled_only}) "
+                    "fell back to tofu box"
+                )
 
 
 def test_project_pmi_multiview_lint_and_export(tmp_path: Path) -> None:
