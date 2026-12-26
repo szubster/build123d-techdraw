@@ -724,6 +724,44 @@ def _build_candidate_angles(
     return angles
 
 
+def _build_angle_table(
+    step_deg: float,
+    preferred_angles_deg: Sequence[float] | None,
+) -> tuple[list[tuple[float, float, float]], float]:
+    """Precompute ``(cos_a, sin_a, angular_bonus)`` entries and max bonus for sweep angles."""
+    angles = _build_candidate_angles(step_deg, preferred_angles_deg)
+    table: list[tuple[float, float, float]] = []
+    max_bonus = -1e18
+    for ang in angles:
+        rad = math.radians(ang)
+        if preferred_angles_deg:
+            best_ang = min(_angle_diff_deg(ang, p) for p in preferred_angles_deg)
+            ang_bonus = max(0.0, 1.0 - best_ang / 60.0) * 12.0
+        else:
+            ang_bonus = abs(math.sin(2.0 * rad)) * 2.0
+        if ang_bonus > max_bonus:
+            max_bonus = ang_bonus
+        table.append((math.cos(rad), math.sin(rad), ang_bonus))
+    return table, (max_bonus if table else 0.0)
+
+
+_MAX_CLEAR_BASE_SCORE: float = 1000.0 + 6.0 * 14.0 + 12.0 * 1.5
+_PRUNE_EPS: float = 1e-11
+_UNIT_RAMPS: dict[int, NDArray[np.float64]] = {}
+
+
+def _get_unit_ramp(n_samples: int) -> NDArray[np.float64]:
+    """Return a cached ``np.linspace(0.0, 1.0, n_samples)`` float64 vector."""
+    if n_samples <= 1024:
+        cached = _UNIT_RAMPS.get(n_samples)
+        if cached is not None:
+            return cached
+        ramp = np.linspace(0.0, 1.0, n_samples, dtype=np.float64)
+        _UNIT_RAMPS[n_samples] = ramp
+        return ramp
+    return np.linspace(0.0, 1.0, n_samples, dtype=np.float64)
+
+
 def _band_contour_mask(
     distance_mm: NDArray[np.float32],
     free_mask: NDArray[np.bool_],
@@ -839,27 +877,38 @@ class SheetDistanceField:
         self.placed_boxes: list[BBox2D] = []
         self._leader_segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
 
-        # Precompute pixel index coordinate vectors for fast exact incremental box updates.
+        # Precompute pixel dimensions & index coordinate vectors for fast exact updates/queries.
         h, w = int(shape_hw[0]), int(shape_hw[1])
+        self._h_px: int = h
+        self._w_px: int = w
         self._xs_px: NDArray[np.int32] = np.arange(w, dtype=np.int32)
         self._ys_px: NDArray[np.int32] = np.arange(h, dtype=np.int32)
 
     @property
     def height_px(self) -> int:
         """Raster height in pixels."""
-        return int(self.distance_mm.shape[0])
+        return self._h_px
 
     @property
     def width_px(self) -> int:
         """Raster width in pixels."""
-        return int(self.distance_mm.shape[1])
+        return self._w_px
 
     def query_clearance(self, x_mm: float, y_mm: float) -> float:
         """Return the Euclidean clearance in millimetres at sheet coordinate ``(x_mm, y_mm)``."""
         if x_mm < 0.0 or y_mm < 0.0 or x_mm >= self.width_mm or y_mm >= self.height_mm:
             return 0.0
-        ix = min(self.width_px - 1, max(0, int(math.floor(x_mm * self.resolution_px_per_mm))))
-        iy = min(self.height_px - 1, max(0, int(math.floor(y_mm * self.resolution_px_per_mm))))
+        res = self.resolution_px_per_mm
+        ix = int(math.floor(x_mm * res))
+        if ix < 0:
+            ix = 0
+        elif ix >= self._w_px:
+            ix = self._w_px - 1
+        iy = int(math.floor(y_mm * res))
+        if iy < 0:
+            iy = 0
+        elif iy >= self._h_px:
+            iy = self._h_px - 1
         return float(self.distance_mm[iy, ix])
 
     def box_min_clearance(
@@ -875,10 +924,28 @@ class SheetDistanceField:
         if x0 < 0.0 or y0 < 0.0 or x1 > self.width_mm or y1 > self.height_mm:
             return 0.0
         res = self.resolution_px_per_mm
-        ix0 = max(0, min(self.width_px - 1, int(math.floor(x0 * res))))
-        ix1 = max(ix0 + 1, min(self.width_px, int(math.ceil(x1 * res))))
-        iy0 = max(0, min(self.height_px - 1, int(math.floor(y0 * res))))
-        iy1 = max(iy0 + 1, min(self.height_px, int(math.ceil(y1 * res))))
+        w_px = self._w_px
+        h_px = self._h_px
+        ix0 = int(math.floor(x0 * res))
+        if ix0 < 0:
+            ix0 = 0
+        elif ix0 >= w_px:
+            ix0 = w_px - 1
+        ix1 = int(math.ceil(x1 * res))
+        if ix1 <= ix0:
+            ix1 = ix0 + 1
+        elif ix1 > w_px:
+            ix1 = w_px
+        iy0 = int(math.floor(y0 * res))
+        if iy0 < 0:
+            iy0 = 0
+        elif iy0 >= h_px:
+            iy0 = h_px - 1
+        iy1 = int(math.ceil(y1 * res))
+        if iy1 <= iy0:
+            iy1 = iy0 + 1
+        elif iy1 > h_px:
+            iy1 = h_px
         return float(np.min(self.distance_mm[iy0:iy1, ix0:ix1]))
 
     def mark_occupied_box(self, bbox: BBox2D, pad_mm: float = 1.0) -> None:
@@ -940,19 +1007,23 @@ class SheetDistanceField:
 
         t0 = start_skip_mm / seg_len
         t1 = 1.0 - (end_skip_mm / seg_len)
-        active_len = seg_len * (t1 - t0)
-        n_samples = max(6, int(math.ceil(active_len * self.resolution_px_per_mm)))
-        ts = np.linspace(t0, t1, n_samples, dtype=np.float64)
+        span = t1 - t0
+        active_len = seg_len * span
+        res = self.resolution_px_per_mm
+        n_samples = max(6, int(math.ceil(active_len * res)))
+        u = _get_unit_ramp(n_samples)
+        ts = t0 + u * span
         xs = start_xy[0] + ts * dx
         ys = start_xy[1] + ts * dy
 
-        res = self.resolution_px_per_mm
-        ixs = np.clip(np.floor(xs * res).astype(np.int32), 0, self.width_px - 1)
-        iys = np.clip(np.floor(ys * res).astype(np.int32), 0, self.height_px - 1)
+        ixs = np.floor(xs * res).astype(np.int32)
+        iys = np.floor(ys * res).astype(np.int32)
+        np.clip(ixs, 0, self._w_px - 1, out=ixs)
+        np.clip(iys, 0, self._h_px - 1, out=iys)
 
-        obs_frac = float(np.mean(self.obstacle_mask[iys, ixs]))
-        geom_frac = float(np.mean(self._geometry_mask[iys, ixs]))
-        label_frac = float(np.mean(self._label_mask[iys, ixs]))
+        obs_frac = int(self.obstacle_mask[iys, ixs].sum()) / n_samples
+        geom_frac = int(self._geometry_mask[iys, ixs].sum()) / n_samples
+        label_frac = int(self._label_mask[iys, ixs].sum()) / n_samples
         return obs_frac * active_len, geom_frac * active_len, label_frac * active_len
 
     def _count_leader_crossings(
@@ -967,58 +1038,88 @@ class SheetDistanceField:
             if _segments_intersect(start_xy, end_xy, seg_a, seg_b)
         )
 
-    def _score_candidate_box(
+    def _evaluate_candidate_box(
         self,
         target_xy: tuple[float, float],
         box: BBox2D,
         *,
         leader_end: tuple[float, float],
-        dist_mm: float,
-        angle_deg: float,
-        min_dist_mm: float,
-        preferred_angles_deg: Sequence[float] | None,
+        dist_pen_a: float,
+        dist_pen_b: float,
+        ang_bonus: float,
         avoid_leader_crossings: bool,
-    ) -> tuple[bool, float]:
-        """Score a candidate annotation box; returns ``(is_clear, score)``."""
-        # Reject out-of-drawable-bounds boxes immediately.
+        best_tier: int,
+        best_score: float,
+    ) -> tuple[bool, float] | None:
+        """Score a candidate annotation box with exact branch-and-bound pruning.
+
+        Returns ``(is_clear, score)`` or ``None`` when the candidate is mathematically
+        guaranteed not to improve on ``(best_tier, best_score)`` for any validator outcome.
+        """
         db = self.drawable_bounds
         if box[0] < db[0] or box[1] < db[1] or box[2] > db[2] or box[3] > db[3]:
+            if best_tier >= 2 or (best_tier == 1 and best_score >= -1e9):
+                return None
             return False, -1e9
 
-        min_clr = self.box_min_clearance(box[0], box[1], box[2], box[3])
         cx = 0.5 * (box[0] + box[2])
         cy = 0.5 * (box[1] + box[3])
         center_clr = self.query_clearance(cx, cy)
 
+        # Since (cx, cy) lies strictly inside box, box_min_clearance <= center_clr always holds.
+        if best_tier >= 2:
+            if center_clr <= 0.0:
+                return None
+            center_upper = (
+                1000.0
+                + min(center_clr, 6.0) * 14.0
+                + min(center_clr, 12.0) * 1.5
+                - dist_pen_a
+                - dist_pen_b
+                + ang_bonus
+            )
+            if center_upper < best_score - _PRUNE_EPS:
+                return None
+
+        min_clr = self.box_min_clearance(box[0], box[1], box[2], box[3])
         is_clear = min_clr > 0.0
+        max_tier = 2 if is_clear else 1
+        if max_tier < best_tier:
+            return None
+
         if is_clear:
             # Strong reward for safe clearance up to 6 mm without flinging far into empty space.
-            score = 1000.0 + min(min_clr, 6.0) * 14.0 + min(center_clr, 12.0) * 1.5
+            base_score = 1000.0 + min(min_clr, 6.0) * 14.0 + min(center_clr, 12.0) * 1.5
         else:
             # Fallback tie-breaker when no fully clear spot exists: prefer higher center clearance.
-            score = -500.0 + center_clr * 8.0
+            base_score = -500.0 + center_clr * 8.0
 
         # Distance preference: keep leaders compact and crisp around the feature.
-        ideal_dist = min_dist_mm + 4.0
-        score -= abs(dist_mm - ideal_dist) * 0.55
-        if dist_mm > ideal_dist:
-            score -= (dist_mm - ideal_dist) * 0.25
+        base_score -= dist_pen_a
+        if dist_pen_b > 0.0:
+            base_score -= dist_pen_b
 
-        # Leader obstacle & crossing penalties
+        upper_score = base_score + ang_bonus
+        if max_tier == best_tier and upper_score < best_score - _PRUNE_EPS:
+            return None
+
+        score = base_score
         if avoid_leader_crossings:
+            crossings = self._count_leader_crossings(target_xy, leader_end)
+            if (
+                crossings > 0
+                and max_tier == best_tier
+                and (upper_score - crossings * 650.0) < best_score - _PRUNE_EPS
+            ):
+                return None
             obs_mm, geom_mm, label_mm = self._leader_obstacle_length_mm(target_xy, leader_end)
             score -= obs_mm * 3.0 + geom_mm * 2.5 + label_mm * 12.0
-            crossings = self._count_leader_crossings(target_xy, leader_end)
             if crossings > 0:
                 score -= crossings * 650.0
 
-        # Angular preference (user-specified or gentle ISO oblique-leader preference)
-        if preferred_angles_deg:
-            best_ang = min(_angle_diff_deg(angle_deg, p) for p in preferred_angles_deg)
-            score += max(0.0, 1.0 - best_ang / 60.0) * 12.0
-        else:
-            # Slight preference for crisp oblique angles (~45/135/225/315 deg) per ISO drafting.
-            score += abs(math.sin(2.0 * math.radians(angle_deg))) * 2.0
+        score += ang_bonus
+        if max_tier == best_tier and score <= best_score:
+            return None
 
         return is_clear, score
 
@@ -1041,6 +1142,7 @@ class SheetDistanceField:
         leaders short and unobstructed.
         """
         tx, ty = float(target_xy[0]), float(target_xy[1])
+        target = (tx, ty)
         bw = max(1.0, float(box_size_mm[0]))
         bh = max(1.0, float(box_size_mm[1]))
         half_w = 0.5 * bw
@@ -1048,37 +1150,55 @@ class SheetDistanceField:
 
         lo_dist = max(2.0, float(min_dist_mm))
         hi_dist = max(lo_dist, float(max_dist_mm))
+        ideal_dist = lo_dist + 4.0
 
-        angles = _build_candidate_angles(7.5, preferred_angles_deg)
+        angle_table, max_ang_bonus = _build_angle_table(7.5, preferred_angles_deg)
 
         def _search_range(
-            r_lo: float, r_hi: float, step_mm: float
+            r_lo: float,
+            r_hi: float,
+            step_mm: float,
+            init_tier: int = -1,
+            init_score: float = -1e18,
         ) -> tuple[tuple[float, float] | None, int, float]:
             n_rings = max(1, int(math.ceil((r_hi - r_lo) / step_mm)) + 1)
             radii = np.linspace(r_lo, r_hi, n_rings)
             best_pos: tuple[float, float] | None = None
             # Priority tier: 2 = SDF-clear & validator-valid, 1 = validator-valid, 0 = fallback
-            best_tier = -1
-            best_score = -1e18
+            best_tier = init_tier
+            best_score = init_score
 
             for r_val in radii:
                 r = float(r_val)
-                for ang in angles:
-                    rad = math.radians(ang)
-                    cx = tx + r * math.cos(rad)
-                    cy = ty + r * math.sin(rad)
+                dist_pen_a = abs(r - ideal_dist) * 0.55
+                dist_pen_b = (r - ideal_dist) * 0.25 if r > ideal_dist else 0.0
+                ring_base_max = _MAX_CLEAR_BASE_SCORE - dist_pen_a - dist_pen_b
+                if best_tier == 2 and (ring_base_max + max_ang_bonus) < best_score - _PRUNE_EPS:
+                    if r >= ideal_dist:
+                        break
+                    continue
+
+                for cos_a, sin_a, ang_bonus in angle_table:
+                    if best_tier == 2 and (ring_base_max + ang_bonus) < best_score - _PRUNE_EPS:
+                        continue
+                    cx = tx + r * cos_a
+                    cy = ty + r * sin_a
                     box = (cx - half_w, cy - half_h, cx + half_w, cy + half_h)
-                    leader_end = _closest_point_on_box((tx, ty), box)
-                    is_clear, score = self._score_candidate_box(
-                        (tx, ty),
+                    leader_end = _closest_point_on_box(target, box)
+                    evaluated = self._evaluate_candidate_box(
+                        target,
                         box,
                         leader_end=leader_end,
-                        dist_mm=r,
-                        angle_deg=ang,
-                        min_dist_mm=lo_dist,
-                        preferred_angles_deg=preferred_angles_deg,
+                        dist_pen_a=dist_pen_a,
+                        dist_pen_b=dist_pen_b,
+                        ang_bonus=ang_bonus,
                         avoid_leader_crossings=avoid_leader_crossings,
+                        best_tier=best_tier,
+                        best_score=best_score,
                     )
+                    if evaluated is None:
+                        continue
+                    is_clear, score = evaluated
                     is_valid = validator((cx, cy)) if validator is not None else True
                     if is_clear and is_valid:
                         tier = 2
@@ -1098,11 +1218,13 @@ class SheetDistanceField:
         # If the initial search ring was completely blocked (very crowded sheet), widen once.
         if best_tier < 2:
             wider_hi = max(hi_dist * 1.75, 95.0)
-            alt_pos, alt_tier, alt_score = _search_range(hi_dist + 3.0, wider_hi, 4.0)
-            if alt_pos is not None and (
-                alt_tier > best_tier or (alt_tier == best_tier and alt_score > best_score)
-            ):
+            alt_pos, alt_tier, alt_score = _search_range(
+                hi_dist + 3.0, wider_hi, 4.0, best_tier, best_score
+            )
+            if alt_pos is not None:
                 best_pos = alt_pos
+                best_tier = alt_tier
+                best_score = alt_score
 
         if best_pos is None:
             # Extreme fallback: clamp slightly offset inside drawable bounds.
@@ -1131,29 +1253,44 @@ class SheetDistanceField:
         leader obstacle/crossing avoidance, and optional linter-compatibility ``validator``.
         """
         tx, ty = float(target_xy[0]), float(target_xy[1])
+        target = (tx, ty)
         shelf_len = max(10.0, float(shelf_length_mm))
         text_h = max(6.0, float(text_height_mm))
         lo_dist = max(4.0, float(min_dist_mm))
         hi_dist = max(lo_dist, float(max_dist_mm))
+        ideal_dist = lo_dist + 4.0
 
-        angles = _build_candidate_angles(5.0, preferred_angles_deg)
+        angle_table, max_ang_bonus = _build_angle_table(5.0, preferred_angles_deg)
 
         def _search(
-            r_lo: float, r_hi: float, step_mm: float
+            r_lo: float,
+            r_hi: float,
+            step_mm: float,
+            init_tier: int = -1,
+            init_score: float = -1e18,
         ) -> tuple[tuple[float, float] | None, int, float]:
             n_rings = max(1, int(math.ceil((r_hi - r_lo) / step_mm)) + 1)
             radii = np.linspace(r_lo, r_hi, n_rings)
             best_off: tuple[float, float] | None = None
             # Priority tier: 2 = SDF-clear & validator-valid, 1 = validator-valid, 0 = fallback
-            best_tier = -1
-            best_score = -1e18
+            best_tier = init_tier
+            best_score = init_score
 
             for r_val in radii:
                 r = float(r_val)
-                for ang in angles:
-                    rad = math.radians(ang)
-                    dx = r * math.cos(rad)
-                    dy = r * math.sin(rad)
+                dist_pen_a = abs(r - ideal_dist) * 0.55
+                dist_pen_b = (r - ideal_dist) * 0.25 if r > ideal_dist else 0.0
+                ring_base_max = _MAX_CLEAR_BASE_SCORE - dist_pen_a - dist_pen_b
+                if best_tier == 2 and (ring_base_max + max_ang_bonus) < best_score - _PRUNE_EPS:
+                    if r >= ideal_dist:
+                        break
+                    continue
+
+                for cos_a, sin_a, ang_bonus in angle_table:
+                    if best_tier == 2 and (ring_base_max + ang_bonus) < best_score - _PRUNE_EPS:
+                        continue
+                    dx = r * cos_a
+                    dy = r * sin_a
                     # Avoid near-zero horizontal elbow so shelf direction is unambiguous.
                     if abs(dx) < 1.2:
                         continue
@@ -1167,16 +1304,20 @@ class SheetDistanceField:
                         max(ex, sx),
                         ey + 2.0,
                     )
-                    is_clear, score = self._score_candidate_box(
-                        (tx, ty),
+                    evaluated = self._evaluate_candidate_box(
+                        target,
                         shelf_box,
                         leader_end=(ex, ey),
-                        dist_mm=r,
-                        angle_deg=ang,
-                        min_dist_mm=lo_dist,
-                        preferred_angles_deg=preferred_angles_deg,
+                        dist_pen_a=dist_pen_a,
+                        dist_pen_b=dist_pen_b,
+                        ang_bonus=ang_bonus,
                         avoid_leader_crossings=avoid_leader_crossings,
+                        best_tier=best_tier,
+                        best_score=best_score,
                     )
+                    if evaluated is None:
+                        continue
+                    is_clear, score = evaluated
                     is_valid = validator((dx, dy)) if validator is not None else True
                     if is_clear and is_valid:
                         tier = 2
@@ -1194,21 +1335,23 @@ class SheetDistanceField:
         best_off, best_tier, best_score = _search(lo_dist, hi_dist, 3.5)
         if best_tier < 2:
             wider_hi = max(hi_dist * 1.8, 125.0)
-            alt_off, alt_tier, alt_score = _search(hi_dist + 3.5, wider_hi, 4.5)
-            if alt_off is not None and (
-                alt_tier > best_tier or (alt_tier == best_tier and alt_score > best_score)
-            ):
+            alt_off, alt_tier, alt_score = _search(
+                hi_dist + 3.5, wider_hi, 4.5, best_tier, best_score
+            )
+            if alt_off is not None:
                 best_off = alt_off
                 best_tier = alt_tier
                 best_score = alt_score
 
         # Also check shorter leaders (down to 6 mm) for tight concave pockets if still unplaced.
         if best_tier < 2 and lo_dist > 6.5:
-            tight_off, tight_tier, tight_score = _search(6.0, lo_dist - 1.5, 2.0)
-            if tight_off is not None and (
-                tight_tier > best_tier or (tight_tier == best_tier and tight_score > best_score)
-            ):
+            tight_off, tight_tier, tight_score = _search(
+                6.0, lo_dist - 1.5, 2.0, best_tier, best_score
+            )
+            if tight_off is not None:
                 best_off = tight_off
+                best_tier = tight_tier
+                best_score = tight_score
 
         if best_off is None:
             return (lo_dist * 0.8, -lo_dist * 0.6)
