@@ -10,9 +10,13 @@ from build123d_techdraw import (
     BuildDrawing,
     Centerline,
     CenterMark,
+    DatumRef,
+    DatumTarget,
+    DatumTargetType,
     DrawingBooklet,
     DrawingSheet,
     FeatureControlFrame,
+    FeatureControlFrameTier,
     GDTCharacteristic,
     GeneralNotes,
     LeaderNote,
@@ -96,6 +100,31 @@ def test_bounding_boxes_match_linter_conventions() -> None:
     assert fcf_full.bounding_box_2d() == pytest.approx(
         (30.0, 40.0, 30.0 + 7.0 + (7 * 2.2 + 4.0) + 21.0, 40.0 + fcf_full.frame_height)
     )
+
+    fcf_composite = FeatureControlFrame(
+        tiers=[
+            FeatureControlFrameTier(
+                GDTCharacteristic.POSITION, "⌀0.5 Ⓜ", (DatumRef(("A", "B"), ("Ⓜ",)), "C")
+            ),
+            FeatureControlFrameTier(GDTCharacteristic.POSITION, "⌀0.1", ("A",)),
+        ],
+        composite=True,
+        position=(30.0, 40.0),
+    )
+    comp_layout = fcf_composite.frame_layout()
+    assert fcf_composite.bounding_box_2d() == pytest.approx(
+        (30.0, 40.0, 30.0 + comp_layout.total_w, 40.0 + 2.0 * fcf_composite.frame_height)
+    )
+
+    dt = DatumTarget(
+        label="A1",
+        target=(50.0, 60.0),
+        target_type=DatumTargetType.CIRCLE,
+        area_text="⌀5",
+        position=(70.0, 45.0),
+    )
+    r = dt.radius()
+    assert dt.bounding_box_2d() == pytest.approx((50.0 - 0.7, 45.0 - r, 70.0 + r, 60.0 + 0.7))
 
     table = Table(headers=["A"], rows=[["1"]], position=(5.0, 6.0))
     assert table.bounding_box_2d() == (5.0, 6.0, 5.0 + table.width, 6.0 + table.height)

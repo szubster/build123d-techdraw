@@ -41,7 +41,12 @@ from build123d_techdraw.annotations.dimensions import (
 )
 from build123d_techdraw.annotations.gdt import (
     DatumFeatureSymbol,
+    DatumRef,
+    DatumTarget,
+    DatumTargetType,
     FeatureControlFrame,
+    FeatureControlFrameLayout,
+    FeatureControlFrameTier,
     GDTCharacteristic,
 )
 from build123d_techdraw.annotations.resolver import ensure_anchor, resolve_point_3d
@@ -93,10 +98,15 @@ __all__ = [
     "CosmeticThread",
     "DIN509Spec",
     "DatumFeatureSymbol",
+    "DatumRef",
+    "DatumTarget",
+    "DatumTargetType",
     "DiameterDimension",
     "DimensionType",
     "Direction",
     "FeatureControlFrame",
+    "FeatureControlFrameLayout",
+    "FeatureControlFrameTier",
     "GDTCharacteristic",
     "HalfDiameterDimension",
     "HoleCallout",

@@ -42,7 +42,12 @@ from build123d_techdraw.annotations.dimensions import (
 from build123d_techdraw.annotations.gdt import (
     DatumFeature,
     DatumFeatureSymbol,
+    DatumRef,
+    DatumTarget,
+    DatumTargetType,
     FeatureControlFrame,
+    FeatureControlFrameLayout,
+    FeatureControlFrameTier,
     GDTCharacteristic,
 )
 from build123d_techdraw.annotations.sheet_metal import (
@@ -249,6 +254,9 @@ __all__ = [
     "DXFRenderer",
     "DatumFeature",
     "DatumFeatureSymbol",
+    "DatumRef",
+    "DatumTarget",
+    "DatumTargetType",
     "DetailView",
     "DiameterDimension",
     "DimensionType",
@@ -256,6 +264,8 @@ __all__ = [
     "DrawingBooklet",
     "DrawingSheet",
     "FeatureControlFrame",
+    "FeatureControlFrameLayout",
+    "FeatureControlFrameTier",
     "FlatPattern",
     "FlatPatternLayout",
     "FlatPatternView",

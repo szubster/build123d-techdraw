@@ -341,11 +341,15 @@ def test_resolve_angle_to_sheet_edge_on_planar_faces() -> None:
 
 
 def test_pdf_unicode_gdt_glyphs_avoid_tofu_box() -> None:
-    """ISO 1101 GD&T and material modifiers resolve to real vector outlines in PDF."""
+    """ISO 1101/5459 GD&T, datum-target, and modifier glyphs resolve to real outlines in PDF."""
     tofu_stream = b"600 0 60 0 540 700 d1 60 0 480 700 re 110 50 380 600 re f*"
-    for ch in ("⌀", "⌖", "⏥", "⌭", "⌓", "⌒", "⟂", "∥", "◎", "Ⓜ", "Ⓛ", "Ⓟ", "Ⓕ", "Ⓣ", "Ⓡ"):
-        _, _, stream = _get_unicode_glyph_charproc(ord(ch), bold=False)
-        assert stream != tofu_stream, f"Glyph {ch!r} (U+{ord(ch):04X}) fell back to tofu box"
+    glyphs = "⌀⌖⏥—○⌭⌓⌒⟂∥∠◎⌯↗⇗⌰□⊥×−–ⓂⓁⓈⒻⓅⓉⓊⒶⓍⓏⓇⒺⒸ"
+    for bold in (False, True):
+        for ch in glyphs:
+            _, _, stream = _get_unicode_glyph_charproc(ord(ch), bold=bold)
+            assert stream != tofu_stream, (
+                f"Glyph {ch!r} (U+{ord(ch):04X}, bold={bold}) fell back to tofu box"
+            )
 
 
 def test_project_pmi_multiview_lint_and_export(tmp_path: Path) -> None:
