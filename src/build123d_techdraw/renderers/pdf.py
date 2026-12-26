@@ -1482,6 +1482,29 @@ _SYMBOL_FALLBACK_FAMILIES: tuple[str, ...] = (
     "Symbola",
     "Adwaita Mono",
 )
+# Crisp 1000-em ISO 1101 vector Type 3 CharProcs for GD&T glyphs absent from
+# bundled DejaVu Sans and STIXGeneral (prevents tofu on minimal Linux/CI hosts).
+_VECTOR_GDT_CHARPROCS: dict[int, tuple[float, tuple[float, float, float, float], bytes]] = {
+    # U+232F ⌯ SYMMETRY (three centered horizontal bars)
+    0x232F: (
+        800.0,
+        (80.0, 110.0, 720.0, 590.0),
+        b"800 0 80 110 720 590 d1 210 110 380 64 re 80 318 640 64 re 210 526 380 64 re f",
+    ),
+    # U+2330 ⌰ TOTAL RUNOUT (two parallel 60-deg arrows joined along the base)
+    0x2330: (
+        920.0,
+        (80.0, 80.0, 835.0, 680.0),
+        (
+            b"920 0 80 80 835 680 d1 "
+            b"85 80 436 56 re "
+            b"85 122 m 131 94 l 368 502 l 322 530 l h "
+            b"440 680 m 278 555 l 412 477 l h "
+            b"475 122 m 521 94 l 758 502 l 712 530 l h "
+            b"830 680 m 668 555 l 802 477 l h f"
+        ),
+    ),
+}
 
 
 def _get_helvetica_widths(bold: bool) -> dict[str, float]:
@@ -1582,6 +1605,10 @@ def _get_unicode_glyph_charproc(
                 break
 
     if font.get_char_index(codepoint) == 0:
+        vector_fallback = _VECTOR_GDT_CHARPROCS.get(codepoint)
+        if vector_fallback is not None:
+            _GLYPH_OUTLINE_CACHE[cache_key] = vector_fallback
+            return vector_fallback
         # Missing glyph fallback: crisp empty box outline
         wx = 600.0
         bbox = (60.0, 0.0, 540.0, 700.0)
