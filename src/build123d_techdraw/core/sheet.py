@@ -42,6 +42,7 @@ from build123d_techdraw.annotations.gdt import (
     FeatureControlFrame,
     GDTCharacteristic,
 )
+from build123d_techdraw.annotations.pmi_presentation import GraphicPmi
 from build123d_techdraw.annotations.sheet_metal import (
     BendLineAnnotation,
     BendTable,
@@ -1658,6 +1659,9 @@ class DrawingSheet:
             isinstance(a, (BendLineAnnotation, PunchMarker, BendTable, PunchTable))
             for a in self.annotations
         )
+        has_pmi_presentation = any(isinstance(a, GraphicPmi) for a in self.annotations) or any(
+            isinstance(a, GraphicPmi) for v in self.views for a in v.annotations
+        )
         return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="0 0 {w} {h}"
@@ -1667,7 +1671,7 @@ class DrawingSheet:
      id="sheet_{self.title_info.drawing_no}">
   <defs>
     <style type="text/css">
-      {generate_theme_css(theme, include_shaded=has_shaded, include_sheet_metal=has_sheet_metal)}
+      {generate_theme_css(theme, include_shaded=has_shaded, include_sheet_metal=has_sheet_metal, include_pmi_presentation=has_pmi_presentation)}
     </style>
     <pattern id="techGrid" width="10" height="10" patternUnits="userSpaceOnUse">
       <path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--grid-color)" stroke-width="0.15"/>

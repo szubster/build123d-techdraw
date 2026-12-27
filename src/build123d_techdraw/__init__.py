@@ -50,6 +50,7 @@ from build123d_techdraw.annotations.gdt import (
     FeatureControlFrameTier,
     GDTCharacteristic,
 )
+from build123d_techdraw.annotations.pmi_presentation import GraphicPmi
 from build123d_techdraw.annotations.sheet_metal import (
     BendLineAnnotation,
     BendTable,
@@ -127,6 +128,8 @@ from build123d_techdraw.core.step_pmi import (
     PmiGeometryRef,
     PmiGeomTolerance,
     PmiPlaneHint,
+    PmiPresentation,
+    PmiPresentationSource,
     StepPmiDocument,
     read_step_pmi,
 )
@@ -274,6 +277,7 @@ __all__ = [
     "GPUHLRResult",
     "GPUHLRStats",
     "GeneralNotes",
+    "GraphicPmi",
     "HLRMode",
     "HTMLRenderer",
     "HalfDiameterDimension",
@@ -301,6 +305,8 @@ __all__ = [
     "PmiGeomTolerance",
     "PmiGeometryRef",
     "PmiPlaneHint",
+    "PmiPresentation",
+    "PmiPresentationSource",
     "PmiProjectionOptions",
     "PmiProjectionReport",
     "ProjectPmi",

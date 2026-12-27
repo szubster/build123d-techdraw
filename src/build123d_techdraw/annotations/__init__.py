@@ -49,6 +49,7 @@ from build123d_techdraw.annotations.gdt import (
     FeatureControlFrameTier,
     GDTCharacteristic,
 )
+from build123d_techdraw.annotations.pmi_presentation import GraphicPmi
 from build123d_techdraw.annotations.resolver import ensure_anchor, resolve_point_3d
 from build123d_techdraw.annotations.sheet_metal import (
     BendLineAnnotation,
@@ -108,6 +109,7 @@ __all__ = [
     "FeatureControlFrameLayout",
     "FeatureControlFrameTier",
     "GDTCharacteristic",
+    "GraphicPmi",
     "HalfDiameterDimension",
     "HoleCallout",
     "LeaderNote",

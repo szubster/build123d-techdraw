@@ -21,7 +21,7 @@ from typing import Any, Literal, TypeVar
 import build123d as bd
 from build123d.topology import Shape
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.collections import Sequence_TDF_Label
+from OCP.collections import IndexedDataMap_TDF_Label_TopoDS_Shape, Sequence_TDF_Label
 from OCP.gp import gp_Dir, gp_Pnt
 from OCP.IFSelect import IFSelect_ReturnStatus
 from OCP.Standard import Standard_Transient
@@ -51,8 +51,12 @@ from OCP.StepShape import (
     StepShape_QualifiedRepresentationItem,
     StepShape_TypeQualifier,
 )
-from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
-from OCP.TDF import TDF_Attribute, TDF_AttributeIterator, TDF_Label
+from OCP.TCollection import (
+    TCollection_AsciiString,
+    TCollection_ExtendedString,
+    TCollection_HAsciiString,
+)
+from OCP.TDF import TDF_Attribute, TDF_AttributeIterator, TDF_Label, TDF_Tool
 from OCP.TDocStd import TDocStd_Document
 from OCP.TopAbs import TopAbs_ShapeEnum
 from OCP.TopoDS import TopoDS_Shape
@@ -83,6 +87,11 @@ from OCP.XCAFDoc import (
 
 from build123d_techdraw.annotations.dimensions import Tolerance, format_dimension_value
 from build123d_techdraw.annotations.gdt import GDTCharacteristic
+from build123d_techdraw.annotations.pmi_presentation import (
+    Polyline3D,
+    Triangle3D,
+    extract_presentation_geometry,
+)
 
 __all__ = [
     "PmiDatum",
@@ -92,9 +101,13 @@ __all__ = [
     "PmiGeomTolerance",
     "PmiGeometryRef",
     "PmiPlaneHint",
+    "PmiPresentation",
+    "PmiPresentationSource",
     "StepPmiDocument",
     "read_step_pmi",
 ]
+
+PmiPresentationSource = Literal["dimension", "datum", "geom_tolerance", "standalone"]
 
 PmiDimensionKind = Literal[
     "linear",
@@ -237,6 +250,22 @@ class PmiDatumRef:
 
 
 @dataclass(frozen=True)
+class PmiPresentation:
+    """Extracted 3D graphic/tessellated PMI presentation from OCCT ``GetPresentation()``."""
+
+    polylines_3d: tuple[Polyline3D, ...] = ()
+    triangles_3d: tuple[Triangle3D, ...] = ()
+    name: str = ""
+    source_kind: PmiPresentationSource = "standalone"
+    plane: PmiPlaneHint | None = None
+
+    @property
+    def is_empty(self) -> bool:
+        """Return True when no 3D polylines or triangulated faces were extracted."""
+        return not self.polylines_3d and not self.triangles_3d
+
+
+@dataclass(frozen=True)
 class PmiDimension:
     """Normalized semantic AP242 dimensional tolerance entity."""
 
@@ -260,6 +289,7 @@ class PmiDimension:
     point2: _Point3D | None = None
     text_point: _Point3D | None = None
     direction: _Point3D | None = None
+    presentation: PmiPresentation | None = None
 
 
 @dataclass(frozen=True)
@@ -276,6 +306,7 @@ class PmiDatum:
     plane: PmiPlaneHint | None = None
     point: _Point3D | None = None
     text_point: _Point3D | None = None
+    presentation: PmiPresentation | None = None
 
 
 @dataclass(frozen=True)
@@ -296,6 +327,7 @@ class PmiGeomTolerance:
     plane: PmiPlaneHint | None = None
     point: _Point3D | None = None
     text_point: _Point3D | None = None
+    presentation: PmiPresentation | None = None
 
     def formatted_tolerance(self) -> str:
         """Format tolerance cell text with diameter prefix and ISO modifiers."""
@@ -315,6 +347,7 @@ class StepPmiDocument:
     dimensions: tuple[PmiDimension, ...] = ()
     geometric_tolerances: tuple[PmiGeomTolerance, ...] = ()
     datums: tuple[PmiDatum, ...] = ()
+    presentations: tuple[PmiPresentation, ...] = ()
     warnings: tuple[str, ...] = ()
     skipped: tuple[str, ...] = ()
     source_path: Path | None = None
@@ -764,6 +797,38 @@ def _apply_ws_type_qualifiers(
             )
 
 
+def _label_entry(label: TDF_Label) -> str:
+    entry = TCollection_AsciiString()
+    TDF_Tool.Entry_s(label, entry)
+    return entry.ToCString()
+
+
+def _extract_presentation_from_shape(
+    shape: TopoDS_Shape | None,
+    *,
+    name: str,
+    source_kind: PmiPresentationSource,
+    plane: PmiPlaneHint | None,
+    warnings: list[str],
+) -> PmiPresentation | None:
+    if shape is None or shape.IsNull():
+        return None
+    polylines, triangles = extract_presentation_geometry(shape)
+    if not polylines and not triangles:
+        label = name or source_kind
+        warnings.append(
+            f"Graphic PMI presentation '{label}' contained no extractable edges or faces; skipped."
+        )
+        return None
+    return PmiPresentation(
+        polylines_3d=polylines,
+        triangles_3d=triangles,
+        name=name,
+        source_kind=source_kind,
+        plane=plane,
+    )
+
+
 def _parse_dimension(
     label: TDF_Label,
     obj: XCAFDimTolObjects_DimensionObject,
@@ -801,6 +866,17 @@ def _parse_dimension(
     if obj.GetDirection(dir_buf):
         direction = _dir_tuple(dir_buf)
 
+    semantic_name = _hstring_to_str(obj.GetSemanticName())
+    presentation_name = _hstring_to_str(obj.GetPresentationName())
+    plane = _extract_plane_hint(obj)
+    presentation = _extract_presentation_from_shape(
+        obj.GetPresentation(),
+        name=presentation_name or semantic_name or xcaf_name,
+        source_kind="dimension",
+        plane=plane,
+        warnings=warnings,
+    )
+
     return PmiDimension(
         kind=kind,
         xcaf_type=xcaf_name,
@@ -814,15 +890,16 @@ def _parse_dimension(
         basic=basic,
         reference=reference,
         skip_reason=skip_reason,
-        semantic_name=_hstring_to_str(obj.GetSemanticName()),
-        presentation_name=_hstring_to_str(obj.GetPresentationName()),
+        semantic_name=semantic_name,
+        presentation_name=presentation_name,
         refs=_read_ref_shapes(label, dim_tol_tool, shape_tool, faces, edges, vertices),
-        plane=_extract_plane_hint(obj),
+        plane=plane,
         point=_pnt_tuple(obj.GetPoint()) if obj.HasPoint() else None,
         point2=_pnt_tuple(obj.GetPoint2()) if obj.HasPoint2() else None,
         # Note: DimensionObject uses HasTextPoint() (vs HasPointText() on GT/Datum).
         text_point=_pnt_tuple(obj.GetPointTextAttach()) if obj.HasTextPoint() else None,
         direction=direction,
+        presentation=presentation,
     )
 
 
@@ -844,17 +921,28 @@ def _parse_datum(
     modifiers = tuple(
         (mod_seq.Value(i).name or "").rsplit("_", 1)[-1] for i in range(1, mod_seq.Length() + 1)
     )
+    semantic_name = _hstring_to_str(obj.GetSemanticName())
+    presentation_name = _hstring_to_str(obj.GetPresentationName())
+    plane = _extract_plane_hint(obj)
+    presentation = _extract_presentation_from_shape(
+        obj.GetPresentation(),
+        name=presentation_name or name or semantic_name,
+        source_kind="datum",
+        plane=plane,
+        warnings=warnings,
+    )
     return PmiDatum(
         label=name,
         position=int(obj.GetPosition()),
-        semantic_name=_hstring_to_str(obj.GetSemanticName()),
-        presentation_name=_hstring_to_str(obj.GetPresentationName()),
+        semantic_name=semantic_name,
+        presentation_name=presentation_name,
         is_datum_target=is_target,
         modifiers=modifiers,
         refs=_read_ref_shapes(label, dim_tol_tool, shape_tool, faces, edges, vertices),
-        plane=_extract_plane_hint(obj),
+        plane=plane,
         point=_pnt_tuple(obj.GetPoint()) if obj.HasPoint() else None,
         text_point=_pnt_tuple(obj.GetPointTextAttach()) if obj.HasPointText() else None,
+        presentation=presentation,
     )
 
 
@@ -907,6 +995,17 @@ def _parse_geom_tolerance(
         )
     datum_refs.sort(key=lambda d: d.position if d.position > 0 else 999)
 
+    semantic_name = _hstring_to_str(obj.GetSemanticName())
+    presentation_name = _hstring_to_str(obj.GetPresentationName())
+    plane = _extract_plane_hint(obj)
+    presentation = _extract_presentation_from_shape(
+        obj.GetPresentation(),
+        name=presentation_name or semantic_name or xcaf_name,
+        source_kind="geom_tolerance",
+        plane=plane,
+        warnings=warnings,
+    )
+
     return PmiGeomTolerance(
         characteristic=characteristic,
         xcaf_type=xcaf_name,
@@ -916,12 +1015,13 @@ def _parse_geom_tolerance(
         zone_modifier=zone_mod,
         modifiers=tuple(modifiers),
         datum_refs=tuple(datum_refs),
-        semantic_name=_hstring_to_str(obj.GetSemanticName()),
-        presentation_name=_hstring_to_str(obj.GetPresentationName()),
+        semantic_name=semantic_name,
+        presentation_name=presentation_name,
         refs=_read_ref_shapes(label, dim_tol_tool, shape_tool, faces, edges, vertices),
-        plane=_extract_plane_hint(obj),
+        plane=plane,
         point=_pnt_tuple(obj.GetPoint()) if obj.HasPoint() else None,
         text_point=_pnt_tuple(obj.GetPointTextAttach()) if obj.HasPointText() else None,
+        presentation=presentation,
     )
 
 
@@ -968,6 +1068,8 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
     warnings: list[str] = []
     skipped: list[str] = []
 
+    known_entries: set[str] = set()
+
     dim_labels = Sequence_TDF_Label()
     dim_tol_tool.GetDimensionLabels(dim_labels)
     dimensions: list[PmiDimension] = []
@@ -976,6 +1078,7 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
         dim_attr = _find_attr(lbl, XCAFDoc_Dimension)
         if dim_attr is None:
             continue
+        known_entries.add(_label_entry(lbl))
         dimensions.append(
             _parse_dimension(
                 lbl,
@@ -1001,6 +1104,7 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
         dat_attr = _find_attr(lbl, XCAFDoc_Datum)
         if dat_attr is None:
             continue
+        known_entries.add(_label_entry(lbl))
         datums.append(
             _parse_datum(
                 lbl,
@@ -1022,17 +1126,36 @@ def read_step_pmi(path: str | Path) -> StepPmiDocument:
         gt_attr = _find_attr(lbl, XCAFDoc_GeomTolerance)
         if gt_attr is None:
             continue
+        known_entries.add(_label_entry(lbl))
         geom_tols.append(
             _parse_geom_tolerance(
                 lbl, gt_attr.GetObject(), dim_tol_tool, shape_tool, faces, edges, vertices, warnings
             )
         )
 
+    pres_map = IndexedDataMap_TDF_Label_TopoDS_Shape()
+    dim_tol_tool.GetGDTPresentations(pres_map)
+    standalone_presentations: list[PmiPresentation] = []
+    for idx in range(1, pres_map.Extent() + 1):
+        entry = _label_entry(pres_map.FindKey(idx))
+        if entry in known_entries:
+            continue
+        pres = _extract_presentation_from_shape(
+            pres_map.FindFromIndex(idx),
+            name=entry,
+            source_kind="standalone",
+            plane=None,
+            warnings=warnings,
+        )
+        if pres is not None:
+            standalone_presentations.append(pres)
+
     return StepPmiDocument(
         shape=bd_shape,
         dimensions=tuple(dimensions),
         geometric_tolerances=tuple(geom_tols),
         datums=tuple(datums),
+        presentations=tuple(standalone_presentations),
         warnings=tuple(warnings),
         skipped=tuple(skipped),
         source_path=step_path,

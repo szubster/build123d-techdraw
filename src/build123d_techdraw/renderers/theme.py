@@ -56,6 +56,7 @@ class ThemeColors:
     line_bend_up: str
     line_bend_down: str
     line_bend_tangent: str
+    pmi_presentation: str
 
 
 THEME_COLORS: dict[Theme, ThemeColors] = {
@@ -84,6 +85,7 @@ THEME_COLORS: dict[Theme, ThemeColors] = {
         line_bend_up="#34D399",
         line_bend_down="#F59E0B",
         line_bend_tangent="#64748B",
+        pmi_presentation="#60A5FA",
     ),
     Theme.ISO_WHITE: ThemeColors(
         bg="#FFFFFF",
@@ -110,6 +112,7 @@ THEME_COLORS: dict[Theme, ThemeColors] = {
         line_bend_up="#047857",
         line_bend_down="#C2410C",
         line_bend_tangent="#94A3B8",
+        pmi_presentation="#1D4ED8",
     ),
 }
 
@@ -119,6 +122,7 @@ def generate_theme_css(
     *,
     include_shaded: bool = False,
     include_sheet_metal: bool = False,
+    include_pmi_presentation: bool = False,
 ) -> str:
     """Generate dynamic CSS stylesheets supporting both Dark Blueprint and Clean White ISO themes."""
     c_dark = THEME_COLORS[Theme.DARK_BLUEPRINT]
@@ -271,6 +275,20 @@ def generate_theme_css(
     .theme-iso-white .punch-tag-text {{ fill: #0284C7; }}
     """
             if include_sheet_metal
+            else ""
+        )
+        + (
+            f"""
+    :root, .{primary_class} {{
+        --pmi-presentation: {primary.pmi_presentation};
+    }}
+    .{alt_class} {{
+        --pmi-presentation: {alt.pmi_presentation};
+    }}
+    .pmi-presentation {{ stroke: var(--pmi-presentation); stroke-width: 0.25px; stroke-linecap: round; stroke-linejoin: round; fill: none; }}
+    .pmi-presentation-fill {{ fill: var(--pmi-presentation); stroke: none; }}
+    """
+            if include_pmi_presentation
             else ""
         )
     )

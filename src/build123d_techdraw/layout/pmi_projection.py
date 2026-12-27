@@ -35,6 +35,10 @@ from build123d_techdraw.annotations.gdt import (
     GDTCharacteristic,
     outward_sheet_direction,
 )
+from build123d_techdraw.annotations.pmi_presentation import (
+    GraphicPmi,
+    project_presentation_bbox_2d,
+)
 from build123d_techdraw.context import CURRENT_SHEET, CURRENT_VIEW
 from build123d_techdraw.core.step_pmi import (
     PmiDatum,
@@ -42,6 +46,7 @@ from build123d_techdraw.core.step_pmi import (
     PmiGeometryRef,
     PmiGeomTolerance,
     PmiPlaneHint,
+    PmiPresentation,
     StepPmiDocument,
 )
 from build123d_techdraw.core.view import VIEW_VECTORS, SheetView, ViewType
@@ -93,6 +98,7 @@ class PmiProjectionOptions:
     include_dimensions: bool = True
     include_datums: bool = True
     include_tolerances: bool = True
+    include_graphic_fallback: bool = True
     run_lint: bool = True
     prefer_plane_hints: bool = True
     fcf_frame_height: float = 6.0
@@ -113,6 +119,11 @@ class PmiProjectionReport:
     def is_lint_clean(self) -> bool:
         """Return True when ``run_sheet_lint`` reported zero issues."""
         return not self.lint_issues
+
+    @property
+    def graphic_fallbacks(self) -> tuple[GraphicPmi, ...]:
+        """Return projected graphic-only/tessellated PMI fallback annotations."""
+        return tuple(a for a in self.projected if isinstance(a, GraphicPmi))
 
 
 @contextmanager
@@ -966,6 +977,73 @@ def _place_angular_dimension(
     report.projected.append(ang)
 
 
+def _select_view_for_presentation(
+    pres: PmiPresentation,
+    views: Sequence[SheetView],
+    options: PmiProjectionOptions,
+) -> SheetView | None:
+    if not views:
+        return None
+    if options.prefer_plane_hints and pres.plane is not None:
+        plane_view = _pick_view_by_plane(pres.plane, views)
+        if plane_view is not None:
+            bb = project_presentation_bbox_2d(pres.polylines_3d, pres.triangles_3d, plane_view)
+            if bb is not None and (bb[2] - bb[0] > 1e-4 or bb[3] - bb[1] > 1e-4):
+                return plane_view
+
+    best_view: SheetView | None = None
+    best_score: tuple[float, float] = (-1.0, -1.0)
+    for view in views:
+        bb = project_presentation_bbox_2d(pres.polylines_3d, pres.triangles_3d, view)
+        if bb is None:
+            continue
+        dx = bb[2] - bb[0]
+        dy = bb[3] - bb[1]
+        if dx < 1e-4 and dy < 1e-4:
+            continue
+        score = (dx * dy, math.hypot(dx, dy))
+        if score[0] > best_score[0] + 1e-6 or (
+            abs(score[0] - best_score[0]) <= 1e-6 and score[1] > best_score[1] + 1e-6
+        ):
+            best_score = score
+            best_view = view
+    return best_view
+
+
+def _place_graphic_presentation(
+    pres: PmiPresentation,
+    views: Sequence[SheetView],
+    occupancy: SheetOccupancy | None,
+    options: PmiProjectionOptions,
+    report: PmiProjectionReport,
+    *,
+    fallback_reason: str | None = None,
+) -> bool:
+    if pres.is_empty:
+        return False
+    chosen_view = _select_view_for_presentation(pres, views, options)
+    if chosen_view is None:
+        label = pres.name or pres.source_kind
+        report.skipped.append(
+            f"Graphic PMI presentation '{label}' collapsed to a degenerate point in all views."
+        )
+        return False
+
+    ann = GraphicPmi(
+        pres.polylines_3d,
+        pres.triangles_3d,
+        view=chosen_view,
+        name=pres.name,
+    )
+    if occupancy is not None:
+        occupancy.register(ann)
+    report.projected.append(ann)
+    if fallback_reason is not None:
+        label = pres.name or pres.source_kind
+        report.warnings.append(f"Projected graphic PMI fallback '{label}' ({fallback_reason}).")
+    return True
+
+
 def project_pmi(
     target: DrawingSheet | SheetView,
     pmi: StepPmiDocument,
@@ -1004,41 +1082,77 @@ def project_pmi(
     if sheet is None and opts.run_lint:
         report.warnings.append("Detached SheetView has no parent DrawingSheet; lint check skipped.")
 
+    def _maybe_fallback(
+        pres: PmiPresentation | None,
+        before_proj: int,
+        before_skip: int,
+    ) -> None:
+        if (
+            not opts.include_graphic_fallback
+            or pres is None
+            or pres.is_empty
+            or len(report.projected) > before_proj
+            or len(report.skipped) <= before_skip
+        ):
+            return
+        reason = report.skipped[before_skip]
+        if _place_graphic_presentation(
+            pres,
+            cand_views,
+            occupancy,
+            opts,
+            report,
+            fallback_reason=reason,
+        ):
+            report.skipped.pop(before_skip)
+
     with _detached_context():
         if opts.include_datums:
             seen_datums: set[tuple[str, float, float, float]] = set()
             for datum in pmi.datums:
+                before_proj = len(report.projected)
+                before_skip = len(report.skipped)
                 _place_datum(datum, cand_views, occupancy, opts, seen_datums, report)
+                _maybe_fallback(datum.presentation, before_proj, before_skip)
 
         if opts.include_dimensions:
             for dim in pmi.dimensions:
+                before_proj = len(report.projected)
+                before_skip = len(report.skipped)
                 if dim.skip_reason is not None:
                     report.skipped.append(dim.skip_reason)
-                    continue
-                if dim.basic and dim.reference:
+                elif dim.basic and dim.reference:
                     report.skipped.append(
                         f"Conflicting basic and reference flags on {dim.kind} PMI ({dim.value:g})."
                     )
-                    continue
-                if (dim.basic or dim.reference) and dim.tolerance is not None:
-                    tag = "basic (TED)" if dim.basic else "reference (auxiliary)"
-                    report.warnings.append(
-                        f"ISO 129-1 {tag} {dim.kind} PMI ({dim.value:g}) carries an individual "
-                        f"tolerance '{dim.tolerance}'; projecting as written."
-                    )
-                if dim.kind in ("linear", "thickness"):
-                    _place_linear_dimension(dim, cand_views, all_views, occupancy, opts, report)
-                elif dim.kind in ("diameter", "spherical_diameter", "radius", "spherical_radius"):
-                    _place_circular_dimension(dim, cand_views, occupancy, opts, report)
-                elif dim.kind == "angular":
-                    _place_angular_dimension(dim, cand_views, occupancy, opts, report)
                 else:
-                    report.skipped.append(f"Unsupported dimension '{dim.xcaf_type}'.")
+                    if (dim.basic or dim.reference) and dim.tolerance is not None:
+                        tag = "basic (TED)" if dim.basic else "reference (auxiliary)"
+                        report.warnings.append(
+                            f"ISO 129-1 {tag} {dim.kind} PMI ({dim.value:g}) carries an individual "
+                            f"tolerance '{dim.tolerance}'; projecting as written."
+                        )
+                    if dim.kind in ("linear", "thickness"):
+                        _place_linear_dimension(dim, cand_views, all_views, occupancy, opts, report)
+                    elif dim.kind in (
+                        "diameter",
+                        "spherical_diameter",
+                        "radius",
+                        "spherical_radius",
+                    ):
+                        _place_circular_dimension(dim, cand_views, occupancy, opts, report)
+                    elif dim.kind == "angular":
+                        _place_angular_dimension(dim, cand_views, occupancy, opts, report)
+                    else:
+                        report.skipped.append(f"Unsupported dimension '{dim.xcaf_type}'.")
+                _maybe_fallback(dim.presentation, before_proj, before_skip)
 
         if opts.include_tolerances:
             used_fcf_targets: list[tuple[float, float]] = []
             placed_fcf_leaders: list[tuple[tuple[float, float], tuple[float, float]]] = []
             for gt in pmi.geometric_tolerances:
+                before_proj = len(report.projected)
+                before_skip = len(report.skipped)
                 _place_geom_tolerance(
                     gt,
                     cand_views,
@@ -1048,6 +1162,11 @@ def project_pmi(
                     placed_fcf_leaders,
                     report,
                 )
+                _maybe_fallback(gt.presentation, before_proj, before_skip)
+
+        if opts.include_graphic_fallback:
+            for pres in pmi.presentations:
+                _place_graphic_presentation(pres, cand_views, occupancy, opts, report)
 
     if sheet is not None and opts.run_lint:
         report.lint_issues = run_sheet_lint(sheet)

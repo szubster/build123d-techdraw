@@ -340,7 +340,7 @@ uv run python examples/generate_all.py
   </div>
   <div class="td-gallery-body">
     <h3>STEP AP242 PMI Translation</h3>
-    <p>Single-transfer OCCT XCAF ingestion (<code>read_step_pmi()</code>) reading embedded datums, ISO 286 fits (<code>⌀12 H7</code>), linear/angular tolerances, and GD&amp;T frames directly from STEP AP242 and projecting them onto ISO first-angle views via <code>ProjectPmi</code> with 0 lint issues.</p>
+    <p>Single-transfer OCCT XCAF ingestion (<code>read_step_pmi()</code>) reading embedded datums, ISO 286 fits (<code>⌀12 H7</code>), linear/angular tolerances, boxed TED &amp; reference dims, GD&amp;T frames, and graphic-only tessellated presentation fallback (<code>GetPresentation()</code>) directly from STEP AP242 and projecting them onto ISO first-angle views via <code>ProjectPmi</code> with 0 lint issues.</p>
     <div class="td-gallery-meta">
       <span class="td-badge">STEP AP242</span>
       <span class="td-badge">XCAF PMI</span>
