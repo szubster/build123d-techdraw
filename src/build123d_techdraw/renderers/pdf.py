@@ -777,6 +777,7 @@ def _resolve_css_var(raw: str, colors: ThemeColors) -> str:
         "var(--balloon-text)": colors.balloon_text,
         "var(--table-header-bg)": colors.table_header_bg,
         "var(--table-row-alt)": colors.table_row_alt,
+        "var(--pmi-presentation)": colors.pmi_presentation,
     }
     return var_map.get(s, s)
 
@@ -1316,6 +1317,11 @@ def _parse_svg_scene(
             elif "punch-marker" in cls_list:
                 stroke = colors.line_center
                 lw = _parse_stroke_width(cur_style.stroke_width or None, 0.22) * MM_TO_PT
+            elif "pmi-presentation" in cls_list:
+                stroke = colors.pmi_presentation
+                lw = _parse_stroke_width(cur_style.stroke_width or None, 0.25) * MM_TO_PT
+            elif "pmi-presentation-fill" in cls_list:
+                fill = colors.pmi_presentation
             else:
                 raw_fill_str = fill_str.strip() if fill_str else ""
                 m_grad = _CLIP_URL_RE.search(raw_fill_str) if raw_fill_str else None

@@ -107,6 +107,7 @@ class DXFRenderer:
             ("BEND_DOWN", 2, "DASHED"),  # Yellow
             ("BEND_TANGENT", 8, "DASHED"),  # Gray
             ("PUNCH", 4, "CONTINUOUS"),  # Cyan
+            ("PMI_PRESENTATION", 5, "CONTINUOUS"),  # Blue (AP242 graphic PMI fallback)
         ]
         for name, color, ltype in layers_cfg:
             with contextlib.suppress(Exception):
@@ -164,6 +165,11 @@ class DXFRenderer:
                 target_layer = "BEND_TANGENT"
             elif any(c in cls_list for c in ["punch-marker", "punch-tag-text"]):
                 target_layer = "PUNCH"
+            elif any(
+                c in cls_list
+                for c in ["pmi-presentation", "pmi-presentation-fill", "pmi-presentation-group"]
+            ):
+                target_layer = "PMI_PRESENTATION"
             elif any(c in cls_list for c in ["line-thread", "line-thread-dashed"]):
                 target_layer = "THREADS"
             elif any(

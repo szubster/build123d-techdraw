@@ -406,10 +406,17 @@ def _report_pmi_diagnostics(pmi: StepPmiDocument, report: PmiProjectionReport) -
     """Print STEP PMI warnings and skipped entity notices to stderr."""
     if not (pmi.dimensions or pmi.datums or pmi.geometric_tolerances):
         source = str(pmi.source_path) if pmi.source_path is not None else "STEP input"
-        print(
-            f"[PMI WARNING] No semantic PMI entities found in '{source}'.",
-            file=sys.stderr,
-        )
+        if pmi.presentations:
+            print(
+                f"[PMI INFO] No semantic PMI entities found in '{source}'; "
+                f"found {len(pmi.presentations)} graphic presentation(s).",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"[PMI WARNING] No semantic PMI entities found in '{source}'.",
+                file=sys.stderr,
+            )
     for warning in report.warnings:
         print(f"[PMI WARNING] {warning}", file=sys.stderr)
     for skipped in report.skipped:

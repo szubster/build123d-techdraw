@@ -81,16 +81,23 @@ See the [CLI User Guide](cli.md) for all formatting, layout, and title-block opt
 `PmiProjectionReport` never drops unsupported entities silently:
 
 - `projected`: created `Annotation` instances (`DatumFeatureSymbol`, `FeatureControlFrame`,
-  `LinearDimension`, `DiameterDimension`, `RadialDimension`, `AngularDimension`) — including
-  ISO 129-1 boxed TED (`basic=True`) and parenthesized auxiliary (`reference=True`) dimensions
-  decoded from canonical CAx-IF AP242 `'theoretical'` / `'auxiliary'` modifiers
-  (`DESCRIPTIVE_REPRESENTATION_ITEM` and raw STEP `TYPE_QUALIFIER`).
+  `LinearDimension`, `DiameterDimension`, `RadialDimension`, `AngularDimension`, plus
+  `GraphicPmi` fallbacks) — including ISO 129-1 boxed TED (`basic=True`) and parenthesized
+  auxiliary (`reference=True`) dimensions decoded from canonical CAx-IF AP242 `'theoretical'` /
+  `'auxiliary'` modifiers (`DESCRIPTIVE_REPRESENTATION_ITEM` and raw STEP `TYPE_QUALIFIER`).
+- `graphic_fallbacks`: subset of `projected` containing `GraphicPmi` annotations produced via
+  OCCT `XCAFDimTolObjects::GetPresentation()` / `XCAFDoc_DimTolTool::GetGDTPresentations()` when
+  semantic PMI entities are absent, empty, or unsupported (projected through `SheetView.to_sheet_3d`
+  onto CSS classes `.pmi-presentation` / `.pmi-presentation-fill` and DXF layer
+  `PMI_PRESENTATION`; disable with `PmiProjectionOptions(include_graphic_fallback=False)`).
 - `skipped`: entities deferred, ambiguous, or invalid (e.g. datum targets, unsupported XCAF
-  dimension types, non-canonical/ambiguous or conflicting AP242 TED/reference modifiers, or
-  ISO 1101 form tolerances illegally referencing datums).
-- `warnings`: non-fatal diagnostics (e.g. >3 datums truncated, rotated view notice, or ISO 129-1
-  basic/reference dimensions carrying an individual tolerance).
+  dimension types without a graphic presentation, non-canonical/ambiguous or conflicting AP242
+  TED/reference modifiers, or ISO 1101 form tolerances illegally referencing datums).
+- `warnings`: non-fatal diagnostics (e.g. >3 datums truncated, rotated view notice, graphic
+  presentation fallback notices, or ISO 129-1 basic/reference dimensions carrying an individual
+  tolerance).
 - `lint_issues`: output of `run_sheet_lint(sheet)` when `run_lint=True`.
 
-Advanced features — composite/multi-tier FCFs, compound datums (`A-B`), datum targets, and
-graphic-only presentation fallback — are tracked in follow-up tasks (`TD-33`–`TD-34`).
+Follow-up AP242 projection enhancements (compound datums, datum targets, composite FCF
+projection, and unlinked raw `StepVisual_TessellatedAnnotationOccurrence` entities) are tracked
+on the roadmap (`TD-36`, `TD-52`, `TD-57`).

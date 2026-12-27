@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,12 +11,23 @@ import build123d as bd
 import pytest
 from build123d.topology import Shape
 from ezdxf.filemanagement import readfile as read_dxf
-from OCP.collections import Sequence_TDF_Label
+from OCP.BRep import BRep_Builder
+from OCP.BRepBuilderAPI import (
+    BRepBuilderAPI_MakeEdge,
+    BRepBuilderAPI_MakeFace,
+    BRepBuilderAPI_MakeVertex,
+)
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.collections import Array1_gp_Pnt, Sequence_TDF_Label
+from OCP.gp import gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.Interface import Interface_Static
+from OCP.Poly import Poly_Polygon3D
 from OCP.STEPCAFControl import STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller
 from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
 from OCP.TDocStd import TDocStd_Document
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Edge, TopoDS_Shape
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDimTolObjects import (
     XCAFDimTolObjects_DatumObject,
@@ -37,13 +49,16 @@ from OCP.XCAFDoc import (
 )
 
 from build123d_techdraw import (
+    THEME_COLORS,
     AngularDimension,
     BuildDrawing,
     DatumFeatureSymbol,
     DiameterDimension,
     DrawingSheet,
+    DXFRenderer,
     FeatureControlFrame,
     GDTCharacteristic,
+    GraphicPmi,
     LinearDimension,
     MultiviewOptions,
     PmiDatum,
@@ -51,11 +66,13 @@ from build123d_techdraw import (
     PmiDimension,
     PmiGeometryRef,
     PmiGeomTolerance,
+    PmiPresentation,
     PmiProjectionOptions,
     ProjectPmi,
     SheetSize,
     StandardMultiview,
     StepPmiDocument,
+    Theme,
     Tolerance,
     ViewType,
     add_standard_multiview,
@@ -63,8 +80,10 @@ from build123d_techdraw import (
     read_step_pmi,
     run_sheet_lint,
 )
+from build123d_techdraw.annotations.pmi_presentation import extract_presentation_geometry
 from build123d_techdraw.annotations.resolver import resolve_angle_to_sheet
-from build123d_techdraw.renderers.pdf import _get_unicode_glyph_charproc
+from build123d_techdraw.cli import _report_pmi_diagnostics
+from build123d_techdraw.renderers.pdf import _get_unicode_glyph_charproc, _resolve_css_var
 
 
 def _make_plate_with_hole() -> Shape[Any]:
@@ -758,3 +777,297 @@ def test_read_step_pmi_fail_loud_ambiguous_and_conflicting_modifiers(tmp_path: P
     rep_m = project_pmi(sheet_m, manual_pmi, options=PmiProjectionOptions(run_lint=False))
     assert len(rep_m.projected) == 0
     assert any("Conflicting basic and reference" in s for s in rep_m.skipped)
+
+
+def _make_presentation_compound(z_plane: float = 6.0) -> TopoDS_Compound:
+    """Build a 3D tessellated presentation compound with stroke edges and a meshed face."""
+    comp = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(comp)
+    # 2D stroke rectangle + diagonal glyph on z = z_plane (in plate XY plane)
+    builder.Add(
+        comp,
+        BRepBuilderAPI_MakeEdge(gp_Pnt(-10.0, -5.0, z_plane), gp_Pnt(10.0, -5.0, z_plane)).Edge(),
+    )
+    builder.Add(
+        comp,
+        BRepBuilderAPI_MakeEdge(gp_Pnt(10.0, -5.0, z_plane), gp_Pnt(10.0, 5.0, z_plane)).Edge(),
+    )
+    # Filled arrow/glyph face meshed with Poly_Triangulation
+    face = BRepBuilderAPI_MakeFace(
+        gp_Pln(gp_Pnt(0.0, 0.0, z_plane), gp_Dir(0.0, 0.0, 1.0)),
+        -4.0,
+        4.0,
+        -2.0,
+        2.0,
+    ).Face()
+    BRepMesh_IncrementalMesh(face, 0.1)
+    builder.Add(comp, face)
+    return comp
+
+
+def _write_graphic_presentation_ap242_fixture(step_path: Path) -> Shape[Any]:
+    """Write an AP242 fixture with graphic-only, semantic+presentation, and empty-datum PMI."""
+    plate, doc, dt, lbls = _new_plate_xcaf_doc()
+
+    # 1. Graphic-only unsupported dimension (CommonLabel) with GetPresentation() shape
+    graphic_lbl = dt.AddDimension()
+    graphic_obj = XCAFDimTolObjects_DimensionObject()
+    graphic_obj.SetType(XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_CommonLabel)
+    graphic_obj.SetPresentation(
+        _make_presentation_compound(z_plane=6.0),
+        TCollection_HAsciiString("GRAPHIC_NOTE"),
+    )
+    XCAFDoc_Dimension.Set_s(graphic_lbl).SetObject(graphic_obj)
+
+    # 2. Semantic linear dimension (80 mm) that ALSO carries a presentation shape
+    #    -> semantic projection must win without duplicating a GraphicPmi.
+    sem_lbl = dt.AddDimension()
+    sem_obj = XCAFDimTolObjects_DimensionObject()
+    sem_obj.SetType(
+        XCAFDimTolObjects_DimensionType.XCAFDimTolObjects_DimensionType_Location_LinearDistance
+    )
+    sem_obj.SetValue(80.0)
+    sem_obj.SetPresentation(
+        _make_presentation_compound(z_plane=6.0),
+        TCollection_HAsciiString("SEMANTIC_80_PRES"),
+    )
+    XCAFDoc_Dimension.Set_s(sem_lbl).SetObject(sem_obj)
+    dt.SetDimension(lbls["left"], lbls["right"], sem_lbl)
+
+    # 3. Invalid ISO 1101 form tolerance referencing a datum with NO presentation -> stays skipped
+    dat_lbl = dt.AddDatum()
+    dat_obj = XCAFDimTolObjects_DatumObject()
+    dat_obj.SetName(TCollection_HAsciiString("A"))
+    dat_obj.SetPosition(1)
+    XCAFDoc_Datum.Set_s(dat_lbl).SetObject(dat_obj)
+    dat_seq = Sequence_TDF_Label()
+    dat_seq.Append(lbls["bot"])
+    dt.SetDatum(dat_seq, dat_lbl)
+
+    bad_gt_lbl = dt.AddGeomTolerance()
+    bad_gt_obj = XCAFDimTolObjects_GeomToleranceObject()
+    bad_gt_obj.SetType(
+        XCAFDimTolObjects_GeomToleranceType.XCAFDimTolObjects_GeomToleranceType_Flatness
+    )
+    bad_gt_obj.SetValue(0.05)
+    XCAFDoc_GeomTolerance.Set_s(bad_gt_lbl).SetObject(bad_gt_obj)
+    dt.SetGeomTolerance(lbls["top"], bad_gt_lbl)
+    dt.SetDatumToGeomTol(dat_lbl, bad_gt_lbl)
+
+    writer = STEPCAFControl_Writer()
+    writer.SetDimTolMode(True)
+    assert writer.Transfer(doc, STEPControl_AsIs)
+    assert writer.Write(str(step_path))
+    return plate
+
+
+def test_step_ap242_graphic_presentation_fallback_roundtrip(tmp_path: Path) -> None:
+    """Graphic-only GetPresentation() falls back cleanly via SheetView without duplicating semantic PMI."""
+    step_path = tmp_path / "graphic_pmi.step"
+    _write_graphic_presentation_ap242_fixture(step_path)
+
+    pmi = read_step_pmi(step_path)
+    assert len(pmi.dimensions) == 2
+    assert len(pmi.geometric_tolerances) == 1
+
+    graphic_dim = next(d for d in pmi.dimensions if d.kind == "unsupported")
+    semantic_dim = next(d for d in pmi.dimensions if d.kind == "linear" and round(d.value) == 80)
+    assert graphic_dim.presentation is not None
+    assert not graphic_dim.presentation.is_empty
+    assert graphic_dim.presentation.name == "GRAPHIC_NOTE"
+    assert len(graphic_dim.presentation.polylines_3d) >= 2
+    assert len(graphic_dim.presentation.triangles_3d) >= 2
+    assert semantic_dim.presentation is not None
+    assert pmi.geometric_tolerances[0].presentation is None
+
+    # Project onto a multiview sheet at scale=1.0
+    sheet_1x = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet_1x, pmi.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    report_1x = project_pmi(sheet_1x, pmi, options=PmiProjectionOptions(run_lint=True))
+
+    # Semantic 80 mm projected once; graphic-only CommonLabel fell back once (no duplication)
+    assert sum(isinstance(a, LinearDimension) for a in report_1x.projected) == 1
+    assert len(report_1x.graphic_fallbacks) == 1
+    gpmi = report_1x.graphic_fallbacks[0]
+    assert gpmi.name == "GRAPHIC_NOTE"
+    assert gpmi.view is not None
+    # XY-plane presentation must pick TOP view (true shape) rather than edge-on FRONT
+    assert gpmi.view.view_type == ViewType.TOP
+    assert any("GRAPHIC_NOTE" in w and "fallback" in w.lower() for w in report_1x.warnings)
+    # Invalid flatness-with-datum without presentation stays skipped; CommonLabel moved out of skipped
+    assert any("FLATNESS" in s for s in report_1x.skipped)
+    assert not any("CommonLabel" in s for s in report_1x.skipped)
+
+    # Verify projection passes through SheetView.to_sheet_3d (not raw 3D coords) and scales 2x
+    bb_1x = gpmi.bounding_box_2d()
+    assert bb_1x is not None
+    p_lo = gpmi.view.to_sheet_3d(-10.0, -5.0, 6.0)
+    p_hi = gpmi.view.to_sheet_3d(10.0, 5.0, 6.0)
+    assert math.isclose(bb_1x[2] - bb_1x[0], abs(p_hi[0] - p_lo[0]) + 0.25, abs_tol=1e-2)
+    assert math.isclose(bb_1x[3] - bb_1x[1], abs(p_hi[1] - p_lo[1]) + 0.25, abs_tol=1e-2)
+    assert bb_1x[0] > 15.0  # placed in sheet coordinates, not raw (-10, -5) model coords
+
+    sheet_2x = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet_2x, pmi.shape, options=MultiviewOptions(auto_dimensions=False, scale=2.0)
+    )
+    report_2x = project_pmi(sheet_2x, pmi, options=PmiProjectionOptions(run_lint=False))
+    assert len(report_2x.graphic_fallbacks) == 1
+    bb_2x = report_2x.graphic_fallbacks[0].bounding_box_2d()
+    assert bb_2x is not None
+    assert math.isclose(
+        (bb_2x[2] - bb_2x[0]) - 0.25, 2.0 * ((bb_1x[2] - bb_1x[0]) - 0.25), rel_tol=1e-2
+    )
+
+    # Rebinding to a different view updates projected bounds
+    front_view = next(v for v in sheet_1x.views if v.view_type == ViewType.FRONT)
+    gpmi._rebind_to_view(front_view)
+    bb_front = gpmi.bounding_box_2d()
+    assert bb_front is not None
+    assert (bb_front[3] - bb_front[1]) < 1.0  # XY plane viewed edge-on in FRONT
+
+    # Opt-out disables graphic fallback cleanly
+    sheet_no_fb = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        sheet_no_fb, pmi.shape, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    rep_no_fb = project_pmi(
+        sheet_no_fb,
+        pmi,
+        options=PmiProjectionOptions(include_graphic_fallback=False, run_lint=False),
+    )
+    assert len(rep_no_fb.graphic_fallbacks) == 0
+    assert any("CommonLabel" in s for s in rep_no_fb.skipped)
+
+
+def test_extract_presentation_geometry_polygon3d_location_and_empty_guards() -> None:
+    """Poly_Polygon3D edges, unmeshed faces, TopLoc transforms, and null/vertex shapes."""
+    # Pure Poly_Polygon3D edge (no analytic curve) moved by translation (10, 20, 30)
+    arr = Array1_gp_Pnt(1, 3)
+    arr.SetValue(1, gp_Pnt(0.0, 0.0, 0.0))
+    arr.SetValue(2, gp_Pnt(5.0, 0.0, 0.0))
+    arr.SetValue(3, gp_Pnt(5.0, 4.0, 0.0))
+    poly_edge = TopoDS_Edge()
+    builder = BRep_Builder()
+    builder.MakeEdge(poly_edge, Poly_Polygon3D(arr))
+    trsf_e = gp_Trsf()
+    trsf_e.SetTranslation(gp_Vec(10.0, 20.0, 30.0))
+    moved_edge = TopoDS.Edge(poly_edge.Moved(TopLoc_Location(trsf_e)))
+
+    # Unmeshed planar face moved by (5, 0, 0)
+    raw_face = BRepBuilderAPI_MakeFace(
+        gp_Pln(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)), 0.0, 2.0, 0.0, 2.0
+    ).Face()
+    trsf_f = gp_Trsf()
+    trsf_f.SetTranslation(gp_Vec(5.0, 0.0, 0.0))
+    moved_face = TopoDS.Face(raw_face.Moved(TopLoc_Location(trsf_f)))
+
+    comp = TopoDS_Compound()
+    builder.MakeCompound(comp)
+    builder.Add(comp, moved_edge)
+    builder.Add(comp, moved_face)
+
+    polylines, triangles = extract_presentation_geometry(comp)
+    assert len(polylines) == 1
+    assert polylines[0][0] == pytest.approx((10.0, 20.0, 30.0))
+    assert polylines[0][-1] == pytest.approx((15.0, 24.0, 30.0))
+    assert len(triangles) >= 2
+    tri_xs = [pt[0] for tri in triangles for pt in tri]
+    assert min(tri_xs) == pytest.approx(5.0, abs=1e-4)
+    assert max(tri_xs) == pytest.approx(7.0, abs=1e-4)
+
+    # Null and vertex-only shapes return empty geometry and GraphicPmi.from_shape fails loudly
+    assert extract_presentation_geometry(TopoDS_Shape()) == ((), ())
+    vtx = BRepBuilderAPI_MakeVertex(gp_Pnt(1.0, 2.0, 3.0)).Shape()
+    assert extract_presentation_geometry(vtx) == ((), ())
+    with pytest.raises(ValueError, match="at least one"):
+        GraphicPmi.from_shape(TopoDS_Shape())
+
+
+def test_graphic_pmi_svg_theme_dxf_pdf_linter_and_cli_diagnostics(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify SVG theme tokens (zero hex), CSS gating, DXF layer, PDF export, linter, and CLI."""
+    plate = _make_plate_with_hole()
+
+    # Sheet without GraphicPmi must NOT inject --pmi-presentation CSS (zero golden SVG churn)
+    plain_sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        plain_sheet, plate, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    plain_svg = plain_sheet.to_svg()
+    assert "--pmi-presentation" not in plain_svg
+    assert ".pmi-presentation" not in plain_svg
+
+    # Standalone graphic-only StepPmiDocument (zero semantic entities)
+    pres = PmiPresentation(
+        polylines_3d=(((0.0, 0.0, 6.0), (20.0, 0.0, 6.0), (20.0, 10.0, 6.0)),),
+        triangles_3d=(((0.0, 0.0, 6.0), (4.0, 0.0, 6.0), (2.0, 3.0, 6.0)),),
+        name="STANDALONE_CALLOUT",
+        source_kind="standalone",
+    )
+    doc = StepPmiDocument(shape=plate, presentations=(pres,), source_path=tmp_path / "g.step")
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(sheet, plate, options=MultiviewOptions(auto_dimensions=False, scale=1.0))
+    report = project_pmi(sheet, doc, options=PmiProjectionOptions(run_lint=True))
+    assert len(report.graphic_fallbacks) == 1
+    assert report.is_lint_clean
+
+    # CLI diagnostics emit INFO (not misleading WARNING) when graphic presentations exist
+    _report_pmi_diagnostics(doc, report)
+    err = capsys.readouterr().err
+    assert "[PMI INFO]" in err
+    assert "1 graphic presentation(s)" in err
+
+    # SVG output in both DARK_BLUEPRINT and ISO_WHITE: theme tokens used, zero hard-coded hex in fragment
+    for theme in (Theme.DARK_BLUEPRINT, Theme.ISO_WHITE):
+        svg = sheet.to_svg(theme=theme)
+        assert "--pmi-presentation:" in svg
+        assert "var(--pmi-presentation)" in svg
+        assert 'class="pmi-presentation-group"' in svg
+        assert 'class="pmi-presentation"' in svg
+        assert 'class="pmi-presentation-fill"' in svg
+        group_match = re.search(
+            r'<g class="pmi-presentation-group"[^>]*>.*?</g>', svg, flags=re.DOTALL
+        )
+        assert group_match is not None
+        assert not re.search(r"#[0-9a-fA-F]{3,8}", group_match.group(0))
+
+    # DXF export routes GraphicPmi paths onto dedicated PMI_PRESENTATION layer
+    dxf_path = tmp_path / "graphic_pmi.dxf"
+    DXFRenderer.export_sheet_to_dxf(sheet, str(dxf_path))
+    dxf_doc = read_dxf(str(dxf_path))
+    assert "PMI_PRESENTATION" in dxf_doc.layers
+    pmi_entities = [e for e in dxf_doc.modelspace() if e.dxf.layer == "PMI_PRESENTATION"]
+    assert len(pmi_entities) >= 2
+
+    # PDF export & CSS variable resolver support both themes
+    assert (
+        _resolve_css_var("var(--pmi-presentation)", THEME_COLORS[Theme.DARK_BLUEPRINT])
+        == THEME_COLORS[Theme.DARK_BLUEPRINT].pmi_presentation
+    )
+    assert (
+        _resolve_css_var("var(--pmi-presentation)", THEME_COLORS[Theme.ISO_WHITE])
+        == THEME_COLORS[Theme.ISO_WHITE].pmi_presentation
+    )
+    for theme in (Theme.DARK_BLUEPRINT, Theme.ISO_WHITE):
+        pdf_path = tmp_path / f"graphic_pmi_{theme.value}.pdf"
+        sheet.export_pdf(str(pdf_path), theme=theme)
+        assert pdf_path.is_file() and pdf_path.stat().st_size > 500
+
+    # Sheet linter detects out-of-bounds GraphicPmi via bounding_box_2d()
+    oob_sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+    add_standard_multiview(
+        oob_sheet, plate, options=MultiviewOptions(auto_dimensions=False, scale=1.0)
+    )
+    top_view = next(v for v in oob_sheet.views if v.view_type == ViewType.TOP)
+    GraphicPmi(
+        polylines_3d=(((0.0, 0.0, 6.0), (500.0, 0.0, 6.0)),),
+        view=top_view,
+        name="OOB_CALLOUT",
+    )
+    issues = run_sheet_lint(oob_sheet)
+    assert any(issue.code == "COLLISION_MARGIN" for issue in issues)
