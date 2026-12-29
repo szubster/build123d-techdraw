@@ -12,17 +12,20 @@ Human contributors: see `CONTRIBUTING.md`.
 `build123d-techdraw` is a 2D technical-drawing engine for build123d (Python CAD). 3D shapes are
 projected to 2D paths; annotations (dimensions, GD&T, surface finish, balloons, title blocks) are
 drawn in **paper space, in millimetres**, so text height and arrowheads do not scale with the view.
-Outputs: themed SVG (dark blueprint / ISO white via CSS custom properties), PDF, DXF.
+Outputs: themed SVG (dark blueprint / ISO white via CSS custom properties), PDF, DXF, interactive 3D HTML5.
 
 Layout of `src/build123d_techdraw/`:
 
-- `core/` – `DrawingSheet` (`sheet.py`), `SheetView` projection (`view.py`), scales, title block, booklets
-- `annotations/` – dimensions, GD&T, callouts, threads, tables, centerlines, surface symbols;
+- `core/` – `DrawingSheet` (`sheet.py`), `SheetView` projection (`view.py`), scales, title block, booklets, templates, STEP AP242 PMI reader (`step_pmi.py`), projection pool (`projection_pool.py`)
+- `annotations/` – dimensions, GD&T, callouts, threads, tables, centerlines, surface symbols, graphic PMI (`pmi_presentation.py`);
   `anchors.py` + `resolver.py` map 3D topology / semantic anchors to 2D view coordinates
-- `layout/` – auto multi-view layout, auto-dimensioning, sheet linter (`linter.py`)
-- `renderers/` – SVG / PDF / DXF writers and `theme.py` colour tokens
-- `recognizers/` – feature recognition (holes, etc.)
-- `builder.py` – build123d builder-mode (`with` context) API
+- `layout/` – auto multi-view layout, auto-dimensioning, turned/sheet-metal layouts, PMI projection (`pmi_projection.py`), sheet linter (`linter.py`)
+- `renderers/` – SVG / PDF / DXF / interactive HTML5 (`<techdraw-viewer>`) writers and `theme.py` colour tokens
+- `recognizers/` – feature recognition (holes, pockets/slots, sheet metal, turned parts)
+- `gpu/` – opt-in WebGPU shading, visibility-buffer HLR, and JFA/SDF clearance placement
+- `testing/` – visual regression & perceptual raster diff helpers
+- `builder.py` / `context.py` – build123d builder-mode (`with` context) API
+- `cli.py` – `techdraw` headless CLI entry point
 
 ## Commands
 
@@ -91,7 +94,8 @@ Conventional Commits, enforced on PR titles: `feat|fix|docs|style|refactor|perf|
 optional scope (`core`, `annotations`, `layout`, `renderers`, `dimensions`, …), `!` for breaking
 changes. `feat` → minor, `fix` → patch. Fill in `.github/PULL_REQUEST_TEMPLATE.md`.
 `main` accepts only squash/rebase merges of branches that are up to date with it and pass
-`lint`, `type-check` and `test (3.11–3.13)`; to land several PRs use the `merge-pr-queue` skill.
+`lint`, `type-check` and required `test (3.11–3.13)` checks (CI also runs Python 3.14); to land
+several PRs use the `merge-pr-queue` skill.
 
 Versioning follows Semantic Versioning. The project is **pre-1.0**: breaking API and behaviour
 changes are allowed and preferred over compatibility shims, deprecation wrappers or aliases kept

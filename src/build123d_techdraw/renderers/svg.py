@@ -1,4 +1,4 @@
-"""Vector SVG renderer with CSS custom variables and theme switching."""
+"""Vector SVG renderer with CSS custom variables and dual-theme support."""
 
 import os
 from typing import TYPE_CHECKING
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 class SVGRenderer:
-    """Renders DrawingSheet instances to interactive and print-ready SVG vector graphics."""
+    """Renders DrawingSheet instances to dual-theme, print-ready SVG vector graphics."""
 
     @classmethod
     def render_sheet(cls, sheet: "DrawingSheet", theme: Theme = Theme.DARK_BLUEPRINT) -> str:
