@@ -88,6 +88,6 @@ closes the V with a bar, "prohibited" adds a circle. Ra value above the long leg
 ## Linter
 
 `layout/linter.py` `run_sheet_lint(sheet)` flags `COLLISION_TITLE_BLOCK`, `COLLISION_MARGIN`,
-`STALE_ANCHOR`, `ZERO_LENGTH_DIMENSION`, `OVERLAP_ANNOTATION`. New annotation types must
-provide a 2D bounding box (`bounding_box_2d()` or handled in `get_annotation_bbox_2d`) so the
-linter can see them.
+`STALE_ANCHOR`, `ZERO_LENGTH_DIMENSION`, `OVERLAP_ANNOTATION`, `UNBOUND_TEMPLATE_PLACEHOLDER`.
+New annotation types must provide a 2D bounding box (`bounding_box_2d()` or handled in
+`get_annotation_bbox_2d`) so the linter can see them.

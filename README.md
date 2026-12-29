@@ -19,14 +19,15 @@
 | **Open Source License** | **Apache 2.0** (Permissive, enterprise friendly) | AGPLv3 (Copyleft, restrictive) | MIT |
 | **build123d Compatibility** | **>= 0.13.0** (Strictly stable public APIs) | < 0.12 (Crashes on OCP symbols) | Legacy |
 | **Annotation Architecture** | **True 2D Paper-Space (mm)** | 3D B-Rep sketch faces (bloats kernel) | Pure 2D overlay |
-| **Interactive Dual-Theme SVG** | **Yes** (Dark Blueprint ↔ Clean White ISO) | No (Raster/Basic SVG) | No |
+| **Dual-Theme SVG** | **Yes** (Dark Blueprint & Clean White ISO via CSS variables; live toggle in 3D HTML5) | No (Raster/Basic SVG) | No |
 | **GPU Shaded + Vector Views** | **Yes** (Opt-in WebGPU: Gooch, Toon, Blueprint, BOM, X-Ray + SSAO) | No | No |
 | **GPU Visibility-Buffer HLR** | **Yes** (Fast WebGPU depth + Face-ID HLR with crisp vector output) | No | No |
 | **SDF / JFA Smart Layout** | **Yes** (2D Euclidean clearance field for dims, balloons & leaders) | No | No |
-| **Interactive 3D HTML5 Export** | **Yes** (Zero-CDN WebGL2 viewport, section cut, explode, BOM linking) | No | No |
+| **Interactive 3D HTML5 Export** | **Yes** (Zero-CDN `<techdraw-viewer>` WebGL2 viewport, section cut, explode, BOM linking) | No | No |
 | **Standard ISO 5457 Borders** | **Yes** (A0–A4 portrait/landscape, grid marks) | Custom templates | Partial |
 | **ISO 7200 Title Blocks** | **Yes** (Configurable fields, projection cones) | Hardcoded | Minimal |
-| **GD&T Feature Control Frames** | **Yes** (ISO 1101 geometric tolerances & datums) | No | No |
+| **GD&T Feature Control Frames** | **Yes** (ISO 1101 composite/multi-tier FCF, ISO 5459 datums & datum targets) | No | No |
+| **STEP AP242 PMI Ingestion** | **Yes** (Semantic datums, dims, GD&T & graphic presentation fallback) | No | No |
 | **ISO 1302 Surface Roughness** | **Yes** (Machining required/prohibited symbols) | No | No |
 | **Automated Multi-View Layout** | **Yes** (ISO first-angle default, auto-scale solver, parallel projection) | Manual view placement | Manual |
 | **Automated Assembly BOM** | **Yes** (Recursive component discovery & balloons) | Manual BOM tables | No |
@@ -263,12 +264,12 @@ sheet.export_svg("assembly_drawing.svg")
 
 ---
 
-## 🎨 Interactive Dual-Theme SVG
+## 🎨 Dual-Theme SVG
 
-Exported SVGs include dynamic CSS variables and an embedded client-side theme switcher button:
+Exported SVGs embed CSS custom properties for both themes (`theme-dark-blueprint` and `theme-iso-white`), letting you choose the export theme directly (`Theme.DARK_BLUEPRINT` or `Theme.ISO_WHITE`) or switch CSS classes live inside the interactive 3D HTML5 `<techdraw-viewer>`:
 
-- **Dark Engineering Blueprint:** Slate blue background (`#0d1929`), glowing cyan visible lines, golden dimensions, and high-contrast drafting layout.
-- **Clean White ISO Archival:** Pure white paper (`#FFFFFF`), solid black lines, gray dashed hidden lines, and standard engineering typography.
+- **Dark Engineering Blueprint:** Deep navy background (`#0B192C`), crisp white visible lines (`#FFFFFF`), sky-cyan dimensions and borders (`#38BDF8`), and blueprint-blue section hatching (`#0284C7`).
+- **Clean White ISO Archival:** Pure white paper (`#FFFFFF`), solid black visible lines and dimensions (`#000000`), slate-gray dashed hidden lines (`#64748B`), and standard engineering typography.
 
 ---
 
@@ -282,6 +283,9 @@ techdraw generate bracket.py --size A3 --theme iso_white -o bracket.pdf
 
 # From a STEP file
 techdraw generate housing.step -o housing.svg
+
+# From a STEP AP242 file with semantic PMI (datums, dims, GD&T)
+techdraw generate plate_ap242.step --include-pmi -o plate_pmi.svg
 ```
 
 ---
@@ -293,7 +297,7 @@ techdraw generate housing.step -o housing.svg
 - **Package Manager:** `uv` (`uv run`, `uv lock`).
 - **Build Backend:** `hatchling` + `hatch-vcs` for dynamic Git-tag versioning.
 - **Linter & Formatter:** `ruff` with line length 100.
-- **Type Checker:** `mypy` in **strict mode** (100% typed public APIs).
+- **Type Checkers:** `mypy` in **strict mode** and `pyright` (100% typed public APIs).
 - **Test Matrix:** `pytest` + `pytest-cov` across Python 3.11, 3.12, 3.13, 3.14.
 
 ```bash
@@ -302,7 +306,8 @@ uv run ruff check
 uv run ruff format --check
 
 # Run strict type checking
-uv run mypy src tests
+uv run mypy src examples
+uv run pyright
 
 # Run test suite with coverage
 uv run pytest

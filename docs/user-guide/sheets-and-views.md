@@ -20,9 +20,7 @@ from build123d_techdraw import DrawingSheet, SheetSize
 sheet = DrawingSheet(
     sheet_size=SheetSize.A3_LANDSCAPE,
     left_margin=20.0,  # 20mm left margin for binder punching (ISO standard)
-    right_margin=10.0,
-    top_margin=10.0,
-    bottom_margin=10.0,
+    margin=10.0,  # 10mm top, right, and bottom margins
 )
 ```
 
@@ -41,14 +39,18 @@ A `SheetView` represents a 2D orthographic or isometric projection placed onto a
 
 ### View Types
 
-- `ViewType.FRONT`: Projection along $+Y$
-- `ViewType.TOP`: Projection along $+Z$
-- `ViewType.RIGHT`: Projection along $+X$
-- `ViewType.LEFT`: Projection along $-X$
-- `ViewType.BOTTOM`: Projection along $-Z$
-- `ViewType.REAR`: Projection along $-Y$
-- `ViewType.ISOMETRIC`: Standard trimetric/isometric perspective ($1.2, 1.8, 1.2$)
+- `ViewType.FRONT`: Viewed from $-Y$ (looking along $+Y$, $+Z$ up)
+- `ViewType.TOP`: Viewed from $+Z$ (looking along $-Z$, $+Y$ up)
+- `ViewType.RIGHT`: Viewed from $+X$ (looking along $-X$, $+Z$ up)
+- `ViewType.LEFT`: Viewed from $-X$ (looking along $+X$, $+Z$ up)
+- `ViewType.BOTTOM`: Viewed from $-Z$ (looking along $+Z$, $-Y$ up)
+- `ViewType.REAR`: Viewed from $+Y$ (looking along $-Y$, $+Z$ up)
+- `ViewType.ISOMETRIC`: Pictorial view from $(1.2, 1.8, 1.2)$
+- `ViewType.ISOMETRIC_LEFT`: Pictorial view from $(-1.2, 1.8, 1.2)$
+- `ViewType.ISOMETRIC_REAR`: Pictorial view from $(1.2, -1.8, 1.2)$
 - `ViewType.SECTION`: Planar cross-section cut with engineering hatching
+- `ViewType.DETAIL`: Magnified circular or rectangular detail callout view
+- `ViewType.AUXILIARY`: Custom-direction orthographic projection onto an inclined plane
 - `ViewType.FLAT_PATTERN`: Unfolded 2D sheet metal blank with bend & punch metadata
 
 ### Adding Views Manually
@@ -236,8 +238,9 @@ sheet += [front, top, iso]
 `view += ...` takes an `Annotation` (every dimension, callout, symbol and table derives from
 `build123d_techdraw.Annotation`) or an iterable of them. `sheet += ...` additionally takes a
 `SheetView`, a `TitleBlockInfo`, or a `SheetDirective` (`TitleBlock`, `GeneralNotes`, `Revision`,
-`AssemblyBOM`, `MultiviewLayout`). Anything else is a type error, and raises `TypeError` at
-runtime.
+`AssemblyBOM`, `ProjectPmi`, `MultiviewLayout`, `StandardMultiview`, `SheetMetalLayout`,
+`FlatPatternLayout`, `TurnedLayout`, `TurnedPartLayout`, `SheetTemplate`). Anything else is a type
+error, and raises `TypeError` at runtime.
 
 ### Custom Annotations
 

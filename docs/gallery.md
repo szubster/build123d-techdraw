@@ -1,6 +1,6 @@
 # Examples Gallery
 
-Explore all **17 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, STEP AP242 PMI translation, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
+Explore all **18 runnable examples** in `build123d-techdraw`—from WebGPU-shaded views, GPU Visibility-Buffer HLR, SDF smart layout, STEP AP242 PMI translation, and live interactive 3D HTML5 blueprints to production ISO mechanical drawings and multi-page booklets.
 
 Regenerate every example locally with:
 

@@ -48,7 +48,7 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) speci
 - **`ci:`** Changes to GitHub Actions or CI scripts.
 
 ### Breaking Changes
-Indicate breaking changes with a `!` after the type/scope (e.g., `feat(core)!: change projection API signature`) or by including `BREAKING CHANGE:` in the commit footer. This triggers a MAJOR version bump.
+Indicate breaking changes with a `!` after the type/scope (e.g., `feat(core)!: change projection API signature`) or by including `BREAKING CHANGE:` in the commit footer. While the project is pre-1.0 (`0.x`), breaking changes bump the MINOR version rather than the MAJOR version (post-1.0 they trigger a MAJOR bump).
 
 ### Examples
 - `feat(core): add ISO A3 and A4 sheet templates with border markings`

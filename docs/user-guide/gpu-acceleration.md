@@ -92,7 +92,7 @@ sheet.export_svg("shaded_sheet.svg")
 sheet.export_pdf("shaded_sheet.pdf")
 ```
 
-- **Dual-Theme SVG Switching:** Both dark-blueprint and ISO-white shaded layers are embedded cleanly and switch automatically when the user toggles the SVG theme button.
+- **Dual-Theme SVG Layers:** Both dark-blueprint and ISO-white shaded layers are embedded cleanly and switch automatically when the SVG theme class (`theme-dark-blueprint` / `theme-iso-white`) changes, including live theme toggling inside the interactive 3D HTML5 viewer.
 - **Native PDF Embedding:** The native PDF 1.4 exporter embeds transparent RGBA shaded layers as compressed PDF raster XObjects with soft-mask alpha channels directly beneath the vector strokes.
 
 ### Shaded Technical Views Showcase
