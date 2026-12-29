@@ -38,6 +38,8 @@ from build123d_techdraw.gpu.camera import OrthoCamera, compute_ortho_camera_for_
 from build123d_techdraw.gpu.runtime import get_gpu_device, is_gpu_enabled
 
 if TYPE_CHECKING:
+    import wgpu
+
     from build123d_techdraw.renderers.theme import Theme
 
 Vec3 = tuple[float, float, float]
@@ -643,9 +645,11 @@ def _require_gpu(style: ViewStyle, gpu: bool | None) -> None:
 class _Pipelines:
     """Compiled render pipelines for one ``wgpu`` device."""
 
-    def __init__(self, device: Any, wgpu: Any) -> None:
+    def __init__(self, device: wgpu.GPUDevice) -> None:
+        import wgpu
+
         mesh = device.create_shader_module(code=_MESH_WGSL)
-        vertex = {
+        vertex: wgpu.structs.VertexStateStruct = {
             "module": mesh,
             "entry_point": "vs_mesh",
             "buffers": [
@@ -660,12 +664,12 @@ class _Pipelines:
                 }
             ],
         }
-        primitive = {
+        primitive: wgpu.structs.PrimitiveStateStruct = {
             "topology": wgpu.PrimitiveTopology.triangle_list,
             "front_face": wgpu.FrontFace.ccw,
             "cull_mode": wgpu.CullMode.none,
         }
-        self.gbuffer = device.create_render_pipeline(
+        self.gbuffer: wgpu.GPURenderPipeline = device.create_render_pipeline(
             layout="auto",
             vertex=vertex,
             primitive=primitive,
@@ -683,12 +687,12 @@ class _Pipelines:
                 ],
             },
         )
-        additive = {
+        additive: wgpu.structs.BlendComponentStruct = {
             "src_factor": wgpu.BlendFactor.one,
             "dst_factor": wgpu.BlendFactor.one,
             "operation": wgpu.BlendOperation.add,
         }
-        self.xray = device.create_render_pipeline(
+        self.xray: wgpu.GPURenderPipeline = device.create_render_pipeline(
             layout="auto",
             vertex=vertex,
             primitive=primitive,
@@ -703,16 +707,25 @@ class _Pipelines:
                 ],
             },
         )
-        self.ssao = self._screen_pipeline(device, wgpu, _SSAO_WGSL, "fs_ssao", "r8unorm")
-        self.composite = self._screen_pipeline(
-            device, wgpu, _COMPOSITE_WGSL, "fs_composite", "rgba8unorm"
+        self.ssao: wgpu.GPURenderPipeline = self._screen_pipeline(
+            device, _SSAO_WGSL, "fs_ssao", "r8unorm"
         )
-        self.xray_composite = self._screen_pipeline(
-            device, wgpu, _XRAY_COMPOSITE_WGSL, "fs_xray_composite", "rgba8unorm"
+        self.composite: wgpu.GPURenderPipeline = self._screen_pipeline(
+            device, _COMPOSITE_WGSL, "fs_composite", "rgba8unorm"
+        )
+        self.xray_composite: wgpu.GPURenderPipeline = self._screen_pipeline(
+            device, _XRAY_COMPOSITE_WGSL, "fs_xray_composite", "rgba8unorm"
         )
 
     @staticmethod
-    def _screen_pipeline(device: Any, wgpu: Any, code: str, entry: str, target: str) -> Any:
+    def _screen_pipeline(
+        device: wgpu.GPUDevice,
+        code: str,
+        entry: str,
+        target: wgpu.enums.TextureFormatEnum,
+    ) -> wgpu.GPURenderPipeline:
+        import wgpu
+
         module = device.create_shader_module(code=code)
         return device.create_render_pipeline(
             layout="auto",
@@ -722,14 +735,14 @@ class _Pipelines:
         )
 
 
-_PIPELINE_CACHE: list[tuple[Any, _Pipelines]] = []
+_PIPELINE_CACHE: list[tuple[wgpu.GPUDevice, _Pipelines]] = []
 
 
-def _pipelines_for(device: Any, wgpu: Any) -> _Pipelines:
+def _pipelines_for(device: wgpu.GPUDevice) -> _Pipelines:
     for cached_device, pipelines in _PIPELINE_CACHE:
         if cached_device is device:
             return pipelines
-    pipelines = _Pipelines(device, wgpu)
+    pipelines = _Pipelines(device)
     _PIPELINE_CACHE.append((device, pipelines))
     return pipelines
 
@@ -737,28 +750,44 @@ def _pipelines_for(device: Any, wgpu: Any) -> _Pipelines:
 class _Frame:
     """Offscreen render targets and command helpers for one shaded frame."""
 
-    def __init__(self, device: Any, wgpu: Any, width: int, height: int) -> None:
+    def __init__(self, device: wgpu.GPUDevice, width: int, height: int) -> None:
         self.device = device
-        self.wgpu = wgpu
         self.size = (width, height, 1)
         self.width = width
         self.height = height
 
-    def texture(self, fmt: str, *, sampled: bool = True, readback: bool = False) -> Any:
-        usage = self.wgpu.TextureUsage.RENDER_ATTACHMENT
+    def texture(
+        self,
+        fmt: wgpu.enums.TextureFormatEnum,
+        *,
+        sampled: bool = True,
+        readback: bool = False,
+    ) -> wgpu.GPUTexture:
+        import wgpu
+
+        usage = wgpu.TextureUsage.RENDER_ATTACHMENT
         if sampled:
-            usage |= self.wgpu.TextureUsage.TEXTURE_BINDING
+            usage |= wgpu.TextureUsage.TEXTURE_BINDING
         if readback:
-            usage |= self.wgpu.TextureUsage.COPY_SRC
+            usage |= wgpu.TextureUsage.COPY_SRC
         return self.device.create_texture(size=self.size, format=fmt, usage=usage)
 
-    def uniform(self, data: NDArray[np.float32]) -> Any:
+    def uniform(self, data: NDArray[np.float32]) -> wgpu.GPUBuffer:
+        import wgpu
+
         return self.device.create_buffer_with_data(
-            data=np.ascontiguousarray(data, dtype=np.float32), usage=self.wgpu.BufferUsage.UNIFORM
+            data=np.ascontiguousarray(data, dtype=np.float32), usage=wgpu.BufferUsage.UNIFORM
         )
 
-    def bind(self, pipeline: Any, buffer: Any, textures: Sequence[Any]) -> Any:
-        entries: list[dict[str, Any]] = [{"binding": 0, "resource": {"buffer": buffer}}]
+    def bind(
+        self,
+        pipeline: wgpu.GPURenderPipeline,
+        buffer: wgpu.GPUBuffer,
+        textures: Sequence[wgpu.GPUTexture],
+    ) -> wgpu.GPUBindGroup:
+        entries: list[wgpu.structs.BindGroupEntryStruct] = [
+            {"binding": 0, "resource": {"buffer": buffer}}
+        ]
         entries.extend(
             {"binding": i + 1, "resource": tex.create_view()} for i, tex in enumerate(textures)
         )
@@ -766,22 +795,30 @@ class _Frame:
             layout=pipeline.get_bind_group_layout(0), entries=entries
         )
 
-    def attachment(self, texture: Any) -> dict[str, Any]:
+    def attachment(self, texture: wgpu.GPUTexture) -> wgpu.structs.RenderPassColorAttachmentStruct:
+        import wgpu
+
         return {
             "view": texture.create_view(),
-            "load_op": self.wgpu.LoadOp.clear,
-            "store_op": self.wgpu.StoreOp.store,
+            "load_op": wgpu.LoadOp.clear,
+            "store_op": wgpu.StoreOp.store,
             "clear_value": (0.0, 0.0, 0.0, 0.0),
         }
 
-    def fullscreen(self, encoder: Any, pipeline: Any, bind_group: Any, target: Any) -> None:
+    def fullscreen(
+        self,
+        encoder: wgpu.GPUCommandEncoder,
+        pipeline: wgpu.GPURenderPipeline,
+        bind_group: wgpu.GPUBindGroup,
+        target: wgpu.GPUTexture,
+    ) -> None:
         rpass = encoder.begin_render_pass(color_attachments=[self.attachment(target)])
         rpass.set_pipeline(pipeline)
         rpass.set_bind_group(0, bind_group)
         rpass.draw(3)
         rpass.end()
 
-    def read_rgba(self, texture: Any) -> NDArray[np.uint8]:
+    def read_rgba(self, texture: wgpu.GPUTexture) -> NDArray[np.uint8]:
         raw = self.device.queue.read_texture(
             {"texture": texture}, {"bytes_per_row": self.width * 4}, self.size
         )
@@ -801,8 +838,8 @@ def _render_frames(
     import wgpu
 
     adapter, device = get_gpu_device()
-    pipelines = _pipelines_for(device, wgpu)
-    frame = _Frame(device, wgpu, camera.width_px, camera.height_px)
+    pipelines = _pipelines_for(device)
+    frame = _Frame(device, camera.width_px, camera.height_px)
 
     vert_part = np.zeros(mesh.num_vertices, dtype=np.uint32)
     vert_part[mesh.indices.reshape(-1)] = np.repeat(mesh.part_ids, 3)
@@ -815,7 +852,7 @@ def _render_frames(
         usage=wgpu.BufferUsage.INDEX,
     )
 
-    def scene_uniform(theme: Theme) -> Any:
+    def scene_uniform(theme: Theme) -> wgpu.GPUBuffer:
         tint = (*_palette(style, theme).base, 1.0)
         return frame.uniform(
             np.concatenate(
@@ -828,7 +865,11 @@ def _render_frames(
         )
 
     def draw_mesh(
-        encoder: Any, pipeline: Any, theme: Theme, targets: list[Any], depth: Any
+        encoder: wgpu.GPUCommandEncoder,
+        pipeline: wgpu.GPURenderPipeline,
+        theme: Theme,
+        targets: list[wgpu.GPUTexture],
+        depth: wgpu.GPUTexture | None,
     ) -> None:
         rpass = encoder.begin_render_pass(
             color_attachments=[frame.attachment(t) for t in targets],

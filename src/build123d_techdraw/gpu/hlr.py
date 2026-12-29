@@ -73,8 +73,12 @@ _MAX_TEXTURE_DIM = 8192
 _COINCIDENT_MIN_RUN = 8
 
 # Per-device compiled pipeline caches (auto-evicted when device is GC'd).
-_RASTER_CACHE: weakref.WeakKeyDictionary[Any, tuple[Any, Any]] = weakref.WeakKeyDictionary()
-_CLASSIFY_CACHE: weakref.WeakKeyDictionary[Any, tuple[Any, Any]] = weakref.WeakKeyDictionary()
+_RASTER_CACHE: weakref.WeakKeyDictionary[
+    wgpu.GPUDevice, tuple[wgpu.GPUBindGroupLayout, wgpu.GPURenderPipeline]
+] = weakref.WeakKeyDictionary()
+_CLASSIFY_CACHE: weakref.WeakKeyDictionary[
+    wgpu.GPUDevice, tuple[wgpu.GPUBindGroupLayout, wgpu.GPUComputePipeline]
+] = weakref.WeakKeyDictionary()
 
 _RASTER_WGSL = """
 struct Camera { view_proj: mat4x4<f32> };
@@ -303,7 +307,9 @@ def _raster_size(
     )
 
 
-def _get_raster_pipeline(device: wgpu.GPUDevice) -> tuple[Any, Any]:
+def _get_raster_pipeline(
+    device: wgpu.GPUDevice,
+) -> tuple[wgpu.GPUBindGroupLayout, wgpu.GPURenderPipeline]:
     """Return cached ``(bind_group_layout, render_pipeline)`` for ``device``."""
     cached = _RASTER_CACHE.get(device)
     if cached is not None:
@@ -430,7 +436,9 @@ def _rasterize(
 # ---------------------------------------------------------------------------
 
 
-def _get_classify_pipeline(device: wgpu.GPUDevice) -> tuple[Any, Any]:
+def _get_classify_pipeline(
+    device: wgpu.GPUDevice,
+) -> tuple[wgpu.GPUBindGroupLayout, wgpu.GPUComputePipeline]:
     """Return cached ``(bind_group_layout, compute_pipeline)`` for ``device``."""
     cached = _CLASSIFY_CACHE.get(device)
     if cached is not None:
@@ -500,7 +508,7 @@ def _classify(
 
     bgl, pipeline = _get_classify_pipeline(device)
 
-    def _buf(binding: int, buf: wgpu.GPUBuffer) -> dict[str, Any]:
+    def _buf(binding: int, buf: wgpu.GPUBuffer) -> wgpu.structs.BindGroupEntryStruct:
         return {"binding": binding, "resource": {"buffer": buf, "offset": 0, "size": buf.size}}
 
     bind_group = device.create_bind_group(

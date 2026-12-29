@@ -12,6 +12,7 @@ Optional WebGPU (`wgpu`) runtime detection, orthographic projection cameras, tec
         - is_gpu_available
         - is_gpu_enabled
         - get_gpu_device
+        - GpuInfo
         - gpu_info
         - reset_gpu_cache
 

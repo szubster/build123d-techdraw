@@ -142,7 +142,7 @@ from build123d_techdraw.gpu.hlr import (
     HLRMode,
     project_shape_gpu_hlr,
 )
-from build123d_techdraw.gpu.runtime import gpu_info, is_gpu_available, is_gpu_enabled
+from build123d_techdraw.gpu.runtime import GpuInfo, gpu_info, is_gpu_available, is_gpu_enabled
 from build123d_techdraw.gpu.shading import ViewStyle
 from build123d_techdraw.layout.linter import LintIssue, run_sheet_lint
 from build123d_techdraw.layout.multiview import (
@@ -277,6 +277,7 @@ __all__ = [
     "GPUHLRResult",
     "GPUHLRStats",
     "GeneralNotes",
+    "GpuInfo",
     "GraphicPmi",
     "HLRMode",
     "HTMLRenderer",

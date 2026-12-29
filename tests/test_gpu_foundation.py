@@ -27,6 +27,7 @@ from build123d_techdraw.core.part_info import PartInfo, set_part_info
 from build123d_techdraw.core.view import VIEW_VECTORS, ViewType
 from build123d_techdraw.gpu import (
     GPU_ENV_VAR,
+    GpuInfo,
     OrthoCamera,
     compute_ortho_camera,
     compute_ortho_camera_for_points,
@@ -59,6 +60,7 @@ def _clean_gpu_runtime(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_top_level_gpu_exports() -> None:
+    assert td.GpuInfo is GpuInfo
     assert td.is_gpu_available is is_gpu_available
     assert td.is_gpu_enabled is is_gpu_enabled
     assert td.gpu_info is gpu_info
