@@ -209,3 +209,17 @@ def test_offset_and_aligned_sections_draw_background_edges() -> None:
 
     assert sheets[True].count("visible_bg") == 2
     assert "visible_bg" not in sheets[False]
+
+
+def test_make_plane_slab_box_and_align_to_docstring() -> None:
+    from build123d_techdraw.core.view import SheetView, _make_plane_slab_box
+
+    plane = bd.Plane(origin=(10.0, 20.0, 30.0), x_dir=(0.0, 1.0, 0.0), z_dir=(1.0, 0.0, 0.0))
+    slab = _make_plane_slab_box(plane, u_min=3.0, u_max=7.0, extent=5.0)
+    assert isinstance(slab, bd.Part)
+    bb = slab.bounding_box()
+    bounds = (bb.min.X, bb.max.X, bb.min.Y, bb.max.Y, bb.min.Z, bb.max.Z)
+    assert bounds == pytest.approx((5.0, 15.0, 23.0, 27.0, 25.0, 35.0))
+
+    assert SheetView.align_to.__doc__ is not None
+    assert "Align this view" in SheetView.align_to.__doc__

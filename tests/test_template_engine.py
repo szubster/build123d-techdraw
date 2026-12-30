@@ -448,3 +448,57 @@ def test_booklet_pagination_and_multiview_lint_and_exports(tmp_path: Path) -> No
     # Confirm valid XML root on sheet SVG output
     parsed = ET.fromstring(svg1)
     assert parsed.tag.endswith("svg")
+
+
+def test_dxf_text_alignment_and_explicit_field_precedence() -> None:
+    from ezdxf.enums import TextEntityAlignment
+
+    from build123d_techdraw.core.template import _dxf_text_alignment
+
+    assert _dxf_text_alignment(TextEntityAlignment.LEFT) == ("start", "BASELINE")
+    assert _dxf_text_alignment(TextEntityAlignment.CENTER) == ("middle", "BASELINE")
+    assert _dxf_text_alignment(TextEntityAlignment.RIGHT) == ("end", "BASELINE")
+    assert _dxf_text_alignment(TextEntityAlignment.MIDDLE) == ("middle", "MIDDLE")
+    assert _dxf_text_alignment(TextEntityAlignment.TOP_CENTER) == ("middle", "TOP")
+    assert _dxf_text_alignment(TextEntityAlignment.MIDDLE_LEFT) == ("start", "MIDDLE")
+    assert _dxf_text_alignment(TextEntityAlignment.MIDDLE_CENTER) == ("middle", "MIDDLE")
+    assert _dxf_text_alignment(TextEntityAlignment.MIDDLE_RIGHT) == ("end", "MIDDLE")
+    assert _dxf_text_alignment(TextEntityAlignment.BOTTOM_LEFT) == ("start", "BOTTOM")
+
+    tpl = SheetTemplate.from_svg(
+        _SAMPLE_TB_SVG,
+        defaults={
+            "PROJECT": "CORP PROJ",
+            "SUBTITLE": "CORP SUB",
+            "FINISH": "ANODIZE",
+            "AUTHOR": "CORP ENG",
+            "STATUS": "DRAFT",
+            "UNITS": "IN",
+        },
+    )
+    # Default TitleBlockInfo keeps template defaults; explicit non-defaults override them.
+    info_default = TitleBlockInfo(drawing_title="BASE", drawing_no="D-1")
+    lookup_default = tpl._build_field_lookup(info_default)
+    assert lookup_default["PROJECT"] == "CORP PROJ"
+    assert lookup_default["SUBTITLE"] == "CORP SUB"
+    assert lookup_default["FINISH"] == "ANODIZE"
+    assert lookup_default["AUTHOR"] == "CORP ENG"
+
+    info_override = TitleBlockInfo(
+        drawing_title="BASE",
+        drawing_no="D-1",
+        project="CUSTOM PROJ",
+        subtitle="CUSTOM SUB",
+        finish="BEAD BLAST",
+        author="JANE",
+        status="RELEASED",
+        units="MM",
+    )
+    lookup_override = tpl._build_field_lookup(info_override)
+    assert lookup_override["PROJECT"] == "CUSTOM PROJ"
+    assert lookup_override["SUBTITLE"] == "CUSTOM SUB"
+    assert lookup_override["FINISH"] == "BEAD BLAST"
+    assert lookup_override["AUTHOR"] == "JANE"
+    assert lookup_override["DRAWN_BY"] == "JANE"
+    assert lookup_override["STATUS"] == "RELEASED"
+    assert lookup_override["UNITS"] == "MM"

@@ -848,10 +848,10 @@ class SheetView:
         include_annotations: bool = False,
         include_label: bool = True,
     ) -> Self:
+        """Align this view relative to another view on the sheet."""
         if isinstance(other, (tuple, list, dict)):
             _apply_align_to(self, other)
             return self
-        """Align this view relative to another view on the sheet."""
         d = direction.lower()
         if include_annotations:
             other_min_x, other_min_y, other_max_x, other_max_y = other.get_visual_bounds(
@@ -2609,12 +2609,12 @@ def _intersect_to_compound(shape: Shape[Any], tool: Shape[Any]) -> bd.Compound |
 
 def _make_plane_slab_box(
     base_plane: bd.Plane, u_min: float, u_max: float, extent: float
-) -> bd.Solid:
+) -> bd.Part:
     """Create a 3D bounding box aligned to base_plane spanning u in [u_min, u_max]."""
     w = u_max - u_min
     uc = (u_min + u_max) / 2.0
     box_local = bd.Pos(uc, 0.0, 0.0) * bd.Box(w, extent * 2.0, extent * 2.0)
-    return base_plane.from_local_coords(box_local)  # type: ignore[no-any-return]
+    return box_local.moved(base_plane.location)
 
 
 def _record_regen(view: SheetView, factory: Callable[..., SheetView], **kwargs: Any) -> SheetView:

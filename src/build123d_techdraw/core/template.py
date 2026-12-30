@@ -28,6 +28,7 @@ from ezdxf.entities.mtext import MText
 from ezdxf.entities.polyline import Polyline
 from ezdxf.entities.solid import Solid, Trace
 from ezdxf.entities.text import Text
+from ezdxf.enums import TextEntityAlignment
 from ezdxf.filemanagement import readfile as dxf_readfile
 from ezdxf.layouts.base import BaseLayout
 from ezdxf.math import Matrix44, Vec2, Vec3
@@ -890,21 +891,24 @@ def _dxf_path_to_svg_d(
     return " ".join(parts), pts
 
 
-def _dxf_text_alignment(align: Any) -> tuple[str, str]:
+def _dxf_text_alignment(align: TextEntityAlignment) -> tuple[str, str]:
     """Map an ``ezdxf`` text placement enum to SVG ``text-anchor`` and vertical align mode."""
-    align_name = align.name if hasattr(align, "name") else str(align)
-    h_anchor = "start"
-    if "CENTER" in align_name or "MIDDLE" in align_name:
+    align_name = align.name
+    if align is TextEntityAlignment.MIDDLE or "CENTER" in align_name:
         h_anchor = "middle"
     elif "RIGHT" in align_name:
         h_anchor = "end"
-    v_align = "BASELINE"
+    else:
+        h_anchor = "start"
+
     if "TOP" in align_name:
         v_align = "TOP"
     elif "MIDDLE" in align_name:
         v_align = "MIDDLE"
     elif "BOTTOM" in align_name:
         v_align = "BOTTOM"
+    else:
+        v_align = "BASELINE"
     return h_anchor, v_align
 
 
@@ -1944,21 +1948,20 @@ class SheetTemplate(SheetDirective):
             ("drawing_title", info.drawing_title),
             ("drawing_no", info.drawing_no),
         ]
-        for attr_name in (
-            "project",
-            "subtitle",
-            "rev",
-            "material",
-            "finish",
-            "scale",
-            "date",
-            "author",
-            "status",
-            "units",
+        for attr_name, val in (
+            ("project", info.project),
+            ("subtitle", info.subtitle),
+            ("rev", info.rev),
+            ("material", info.material),
+            ("finish", info.finish),
+            ("scale", info.scale),
+            ("date", info.date),
+            ("author", info.author),
+            ("status", info.status),
+            ("units", info.units),
         ):
-            val = getattr(info, attr_name)
             if val is not None and val != _TB_FIELD_DEFAULTS.get(attr_name):
-                explicit_attrs.append((attr_name, str(val)))
+                explicit_attrs.append((attr_name, val))
 
         for attr_name, val in explicit_attrs:
             for alias_k, alias_attr in _NORM_STANDARD_FIELD_MAP.items():
