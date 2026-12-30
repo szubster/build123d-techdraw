@@ -116,11 +116,6 @@ class SampledEdgeSet:
     num_faces: int
 
     @property
-    def total_points(self) -> int:
-        """Total number of 3D polyline sample points across all edges."""
-        return sum(int(e.points_3d.shape[0]) for e in self.edges)
-
-    @property
     def total_segments(self) -> int:
         """Total number of polyline line segments across all edges."""
         return sum(max(0, int(e.points_3d.shape[0]) - 1) for e in self.edges)

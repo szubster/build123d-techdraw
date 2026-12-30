@@ -259,7 +259,6 @@ class DrawingSheet:
             "4. 100% CAD MODEL CONFORMANCE; DO NOT SCALE DRAWING.",
         ]
 
-        self.custom_svg_elements: list[str] = []
         self.annotations: list[Annotation] = []
         self._ctx_token: Any = None
 
