@@ -16,7 +16,7 @@ import re
 import struct
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import svgelements as se
@@ -33,6 +33,9 @@ from build123d_techdraw.annotations.base import BBox2D
 from build123d_techdraw.annotations.centerlines import BoltCircle, Centerline, CenterMark
 from build123d_techdraw.core.chrome import chrome_bboxes
 from build123d_techdraw.gpu.runtime import get_gpu_device, is_gpu_enabled
+
+if TYPE_CHECKING:
+    import wgpu
 
 if TYPE_CHECKING:
     from build123d_techdraw.core.sheet import DrawingSheet
@@ -175,10 +178,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 """
 
 # Cached compiled JFA compute pipelines keyed by the active wgpu device object.
-_PIPELINE_CACHE: tuple[Any, Any, Any, Any] | None = None
+_PIPELINE_CACHE: (
+    tuple[
+        wgpu.GPUDevice,
+        wgpu.GPUComputePipeline,
+        wgpu.GPUComputePipeline,
+        wgpu.GPUComputePipeline,
+    ]
+    | None
+) = None
 
 
-def _get_jfa_pipelines(device: Any) -> tuple[Any, Any, Any]:
+def _get_jfa_pipelines(
+    device: wgpu.GPUDevice,
+) -> tuple[wgpu.GPUComputePipeline, wgpu.GPUComputePipeline, wgpu.GPUComputePipeline]:
     """Compile (or reuse cached) JFA compute pipelines for ``device``."""
     global _PIPELINE_CACHE
     if _PIPELINE_CACHE is not None and _PIPELINE_CACHE[0] is device:
@@ -258,7 +271,7 @@ def _compute_sdf_gpu(
         usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC,
     )
 
-    def _make_params_buf(step_val: int) -> Any:
+    def _make_params_buf(step_val: int) -> wgpu.GPUBuffer:
         raw = struct.pack("<IIif", width, height, step_val, inv_res)
         return device.create_buffer_with_data(data=raw, usage=wgpu.BufferUsage.UNIFORM)
 
@@ -289,7 +302,7 @@ def _compute_sdf_gpu(
     dst_buf = seeds_b
     step_layout = step_pipe.get_bind_group_layout(0)
     # Keep uniform buffer references alive until queue submission completes.
-    uniform_refs: list[Any] = [init_params]
+    uniform_refs: list[wgpu.GPUBuffer] = [init_params]
 
     for step_val in _jfa_steps(width, height):
         p_buf = _make_params_buf(step_val)

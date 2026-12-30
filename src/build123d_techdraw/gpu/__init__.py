@@ -16,6 +16,7 @@ from build123d_techdraw.gpu.hlr import (
 )
 from build123d_techdraw.gpu.runtime import (
     GPU_ENV_VAR,
+    GpuInfo,
     get_gpu_device,
     gpu_info,
     is_gpu_available,
@@ -40,6 +41,7 @@ __all__ = [
     "GPUHLRResult",
     "GPUHLRStats",
     "GPU_ENV_VAR",
+    "GpuInfo",
     "HLRMode",
     "HLROptions",
     "OrthoCamera",

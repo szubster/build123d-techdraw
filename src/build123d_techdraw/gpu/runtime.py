@@ -11,10 +11,34 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 
 if TYPE_CHECKING:
     import wgpu
+
+
+class _WgpuModule(Protocol):
+    @property
+    def __version__(self) -> str: ...
+
+    @property
+    def gpu(self) -> wgpu.GPU: ...
+
+
+class GpuInfo(TypedDict):
+    """Diagnostic metadata describing the active wgpu runtime environment."""
+
+    installed: bool
+    available: bool
+    enabled: bool
+    backend: str | None
+    adapter_name: str | None
+    vendor: str | None
+    description: str | None
+    device_type: str | None
+    is_software: bool
+    wgpu_version: str | None
+
 
 GPU_ENV_VAR = "BUILD123D_TECHDRAW_GPU"
 
@@ -37,19 +61,19 @@ _SOFTWARE_ADAPTER_MARKERS = (
 )
 
 # Cache keyed by (allow_software, force_fallback) -> (adapter, device) or None.
-_DEVICE_CACHE: dict[tuple[bool, bool], tuple[Any, Any] | None] = {}
+_DEVICE_CACHE: dict[tuple[bool, bool], tuple[wgpu.GPUAdapter, wgpu.GPUDevice] | None] = {}
 
 
-def _import_wgpu() -> Any | None:
+def _import_wgpu() -> _WgpuModule | None:
     """Import ``wgpu`` lazily, returning ``None`` if unavailable or unloadable."""
     try:
         import wgpu as wgpu_mod
     except (ImportError, OSError):
         return None
-    return wgpu_mod
+    return cast("_WgpuModule", wgpu_mod)
 
 
-def _adapter_info_dict(adapter: Any) -> dict[str, Any]:
+def _adapter_info_dict(adapter: wgpu.GPUAdapter) -> dict[str, object]:
     """Return adapter metadata as a plain dictionary."""
     raw = adapter.info
     if isinstance(raw, Mapping):
@@ -57,7 +81,7 @@ def _adapter_info_dict(adapter: Any) -> dict[str, Any]:
     return {}
 
 
-def _is_software_adapter(adapter: Any) -> bool:
+def _is_software_adapter(adapter: wgpu.GPUAdapter) -> bool:
     """Return True if ``adapter`` represents a CPU/software Vulkan/WebGPU driver."""
     info = _adapter_info_dict(adapter)
     adapter_type = str(info.get("adapter_type", "")).lower()
@@ -69,7 +93,7 @@ def _is_software_adapter(adapter: Any) -> bool:
     return any(marker in haystack for marker in _SOFTWARE_ADAPTER_MARKERS)
 
 
-def _try_create_device(adapter: Any) -> tuple[Any, Any] | None:
+def _try_create_device(adapter: wgpu.GPUAdapter) -> tuple[wgpu.GPUAdapter, wgpu.GPUDevice] | None:
     """Attempt to create a ``GPUDevice`` from ``adapter``."""
     try:
         device = adapter.request_device_sync()
@@ -78,7 +102,9 @@ def _try_create_device(adapter: Any) -> tuple[Any, Any] | None:
     return (adapter, device)
 
 
-def _probe_device(*, allow_software: bool, force_fallback: bool) -> tuple[Any, Any] | None:
+def _probe_device(
+    *, allow_software: bool, force_fallback: bool
+) -> tuple[wgpu.GPUAdapter, wgpu.GPUDevice] | None:
     """Probe wgpu adapters and return ``(adapter, device)`` or ``None``."""
     cache_key = (allow_software, force_fallback)
     if cache_key in _DEVICE_CACHE:
@@ -89,7 +115,7 @@ def _probe_device(*, allow_software: bool, force_fallback: bool) -> tuple[Any, A
         _DEVICE_CACHE[cache_key] = None
         return None
 
-    result: tuple[Any, Any] | None = None
+    result: tuple[wgpu.GPUAdapter, wgpu.GPUDevice] | None = None
 
     if force_fallback:
         try:
@@ -248,7 +274,7 @@ def get_gpu_device(
     return pair
 
 
-def gpu_info(*, allow_software: bool = True) -> dict[str, Any]:
+def gpu_info(*, allow_software: bool = True) -> GpuInfo:
     """Return diagnostic metadata describing the active wgpu runtime environment."""
     wgpu_mod = _import_wgpu()
     installed = wgpu_mod is not None
