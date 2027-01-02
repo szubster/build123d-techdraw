@@ -1,7 +1,9 @@
 """Unit tests for advanced dimension types: Angular, Ordinate, Baseline, Chain, and narrow-gap auto-flip."""
 
 import build123d as bd
+import pytest
 
+from build123d_techdraw.annotations.anchors import Anchor
 from build123d_techdraw.annotations.dimensions import (
     AngularDimension,
     BaselineDimensionGroup,
@@ -9,9 +11,11 @@ from build123d_techdraw.annotations.dimensions import (
     DimensionType,
     LinearDimension,
     OrdinateDimensionGroup,
+    Tolerance,
 )
 from build123d_techdraw.core.sheet import DrawingSheet, SheetSize
 from build123d_techdraw.core.view import ViewType
+from build123d_techdraw.layout.linter import run_sheet_lint
 
 
 def test_safe_dimension_narrow_gap_autoflip() -> None:
@@ -174,3 +178,82 @@ def test_baseline_and_chain_dimension_groups() -> None:
     assert c_dims[0].end == (45.0, 50.0)
     assert c_dims[1].start == (45.0, 50.0)
     assert c_dims[1].end == (75.0, 50.0)
+
+
+def test_baseline_and_chain_groups_rebind_and_render_with_anchors() -> None:
+    """Verify BaselineDimensionGroup and ChainDimensionGroup re-bind topological anchors and render."""
+    part_v1 = bd.Box(100.0, 40.0, 10.0) - bd.Pos(-10.0, 0.0, 0.0) * bd.Cylinder(4.0, 14.0)
+    part_v2 = bd.Box(120.0, 40.0, 10.0) - bd.Pos(15.0, 0.0, 0.0) * bd.Cylinder(4.0, 14.0)
+
+    sheet = DrawingSheet(sheet_size=SheetSize.A3_LANDSCAPE)
+    front = sheet.add_view(part_v1, ViewType.FRONT, center=(180.0, 140.0), scale=1.0)
+
+    base_grp = BaselineDimensionGroup(
+        base_target=Anchor.min("X"),
+        targets=[Anchor.hole(diameter=8.0), Anchor.max("X")],
+        direction="horizontal",
+        first_offset=-12.0,
+        step_offset=8.0,
+        view=front,
+    )
+    chain_grp = ChainDimensionGroup(
+        targets=[Anchor.min("X"), Anchor.hole(diameter=8.0), Anchor.max("X")],
+        direction="horizontal",
+        offset=14.0,
+        view=front,
+    )
+
+    assert ">40<" in base_grp.to_svg()
+    assert ">100<" in base_grp.to_svg()
+    assert ">40<" in chain_grp.to_svg()
+    assert ">60<" in chain_grp.to_svg()
+
+    front.update_shape(part_v2)
+    # Direct _rebind_to_view delegates cleanly and keeps measurements synchronized with part_v2
+    base_grp._rebind_to_view(front)
+    chain_grp._rebind_to_view(front)
+
+    assert abs(base_grp.dimensions[0].end[0] - base_grp.dimensions[0].start[0]) == pytest.approx(
+        75.0, abs=0.1
+    )
+    assert abs(base_grp.dimensions[1].end[0] - base_grp.dimensions[1].start[0]) == pytest.approx(
+        120.0, abs=0.1
+    )
+    assert ">75<" in base_grp.to_svg()
+    assert ">120<" in base_grp.to_svg()
+    assert ">75<" in chain_grp.to_svg()
+    assert ">45<" in chain_grp.to_svg()
+    assert not [i for i in run_sheet_lint(sheet) if i.code == "STALE_ANCHOR"]
+
+
+def test_tolerance_limits_and_unilateral_formatting() -> None:
+    """Verify Tolerance.limits and Tolerance.unilateral format and render on LinearDimension."""
+    tol_limits = Tolerance.limits(25.05, 24.95, precision=2)
+    assert tol_limits.kind == "limits"
+    assert tol_limits.upper_val == pytest.approx(25.05)
+    assert tol_limits.lower_val == pytest.approx(24.95)
+    assert tol_limits == "25.05 / 24.95"
+
+    tol_uni_pos = Tolerance.unilateral(0.05, precision=2)
+    assert tol_uni_pos.kind == "bilateral"
+    assert tol_uni_pos.upper_val == pytest.approx(0.05)
+    assert tol_uni_pos.lower_val == pytest.approx(0.0)
+    assert tol_uni_pos == "+0.05 / 0"
+
+    tol_uni_neg = Tolerance.unilateral(0.0, -0.05, precision=2)
+    assert tol_uni_neg == "0 / -0.05"
+
+    dim_lim = LinearDimension(
+        start=(50.0, 80.0),
+        end=(75.0, 80.0),
+        offset=-10.0,
+        tolerance=tol_limits,
+    )
+    dim_uni = LinearDimension(
+        start=(50.0, 120.0),
+        end=(75.0, 120.0),
+        offset=-10.0,
+        tolerance=tol_uni_pos,
+    )
+    assert "25.05 / 24.95" in dim_lim.to_svg()
+    assert "+0.05 / 0" in dim_uni.to_svg()
