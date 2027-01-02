@@ -1517,8 +1517,8 @@ class DrawingSheet:
                 )
                 line_w = max(len(v.view_label) * 2.8, 20.0)
                 out.append(f"""
-                <text x="{vx:.2f}" y="{vy:.2f}" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">{v.view_label}</text>
-                <text x="{vx:.2f}" y="{vy + 3.8:.2f}" class="view-scale" text-anchor="middle" font-size="2.8">{v.scale_label}</text>
+                <text x="{vx:.2f}" y="{vy:.2f}" class="view-title" text-anchor="middle" font-size="4.2" font-weight="bold">{html.escape(v.view_label)}</text>
+                <text x="{vx:.2f}" y="{vy + 3.8:.2f}" class="view-scale" text-anchor="middle" font-size="2.8">{html.escape(v.scale_label)}</text>
                 <line x1="{vx - line_w / 2:.2f}" y1="{vy + 1.0:.2f}" x2="{vx + line_w / 2:.2f}" y2="{vy + 1.0:.2f}" class="border-sub" stroke-width="0.3"/>
                 """)
         return f'<g class="view-labels">{"".join(out)}</g>'
@@ -1554,27 +1554,28 @@ class DrawingSheet:
         ]
         for v in self.views:
             h_id = v.hatch_id
-            if h_id and not any(f'id="{h_id}"' in p for p in patterns):
+            h_id_esc = html.escape(h_id, quote=True) if h_id else ""
+            if h_id_esc and not any(f'id="{h_id_esc}"' in p for p in patterns):
                 mat = v.hatch or "steel"
                 pitch = v.hatch_pitch if v.hatch_pitch is not None else 4.0
                 angle = v.hatch_angle if v.hatch_angle is not None else 45.0
                 if mat in ("aluminum", "ansi38"):
-                    p_svg = f"""<pattern id="{h_id}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
+                    p_svg = f"""<pattern id="{h_id_esc}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
       <line x1="0" y1="0" x2="0" y2="{pitch:.2f}" stroke="var(--hatch-color)" stroke-width="0.35"/>
       <line x1="{pitch * 0.3:.2f}" y1="0" x2="{pitch * 0.3:.2f}" y2="{pitch:.2f}" stroke="var(--hatch-color)" stroke-width="0.35"/>
     </pattern>"""
                 elif mat in ("brass", "ansi32"):
-                    p_svg = f"""<pattern id="{h_id}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
+                    p_svg = f"""<pattern id="{h_id_esc}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
       <line x1="0" y1="0" x2="0" y2="{pitch:.2f}" stroke="var(--hatch-color)" stroke-width="0.35"/>
       <line x1="{pitch * 0.5:.2f}" y1="0" x2="{pitch * 0.5:.2f}" y2="{pitch:.2f}" stroke="var(--hatch-color)" stroke-width="0.35" stroke-dasharray="1.5,1.5"/>
     </pattern>"""
                 elif mat in ("plastic", "rubber"):
-                    p_svg = f"""<pattern id="{h_id}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
+                    p_svg = f"""<pattern id="{h_id_esc}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
       <line x1="0" y1="0" x2="0" y2="{pitch:.2f}" stroke="var(--hatch-color)" stroke-width="0.35"/>
       <line x1="0" y1="0" x2="{pitch:.2f}" y2="0" stroke="var(--hatch-color)" stroke-width="0.35"/>
     </pattern>"""
                 else:
-                    p_svg = f"""<pattern id="{h_id}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
+                    p_svg = f"""<pattern id="{h_id_esc}" width="{pitch:.2f}" height="{pitch:.2f}" patternTransform="rotate({angle:.1f} 0 0)" patternUnits="userSpaceOnUse">
       <line x1="0" y1="0" x2="0" y2="{pitch:.2f}" stroke="var(--hatch-color)" stroke-width="0.35"/>
     </pattern>"""
                 patterns.append(p_svg)
@@ -1667,7 +1668,7 @@ class DrawingSheet:
      width="{w}mm"
      height="{h}mm"
      class="{theme_class}"
-     id="sheet_{self.title_info.drawing_no}">
+     id="sheet_{html.escape(self.title_info.drawing_no, quote=True)}">
   <defs>
     <style type="text/css">
       {generate_theme_css(theme, include_shaded=has_shaded, include_sheet_metal=has_sheet_metal, include_pmi_presentation=has_pmi_presentation)}

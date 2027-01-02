@@ -49,13 +49,46 @@ BBox2D = tuple[float, float, float, float]
 
 _PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z0-9_.\- ]+?)(?::-(.*?))?\}")
 _NUM_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
-_URL_REF_RE = re.compile(r"url\(\s*#([^)\s'\"]+)\s*\)")
+_ANY_URL_RE = re.compile(r"url\(\s*(?:'([^']*)'|\"([^\"]*)\"|([^)]*))\s*\)", re.IGNORECASE)
+_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+_CSS_IMPORT_RE = re.compile(r"@import\b[^;]*(?:;|$)", re.IGNORECASE)
+_CSS_DANGEROUS_PROP_RE = re.compile(r"^(?:behavior|-moz-binding)$", re.IGNORECASE)
+_CSS_DANGEROUS_PROP_SEARCH_RE = re.compile(r"\b(?:behavior|-moz-binding)\s*:", re.IGNORECASE)
+_CSS_DANGEROUS_VAL_RE = re.compile(r"\bexpression\s*\(|javascript\s*:", re.IGNORECASE)
+_SAFE_IMAGE_DATA_URI_RE = re.compile(
+    r"^data:image/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$",
+    re.IGNORECASE,
+)
 _CSS_RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 _TRANSFORM_RE = re.compile(r"([a-zA-Z]+)\s*\(([^)]*)\)")
 
 _STRIPPED_TAGS: frozenset[str] = frozenset(
-    {"script", "foreignobject", "metadata", "namedview", "rdf", "title", "desc"}
+    {
+        "script",
+        "foreignobject",
+        "metadata",
+        "namedview",
+        "rdf",
+        "title",
+        "desc",
+        "a",
+        "animate",
+        "animatecolor",
+        "animatemotion",
+        "animatetransform",
+        "set",
+        "handler",
+        "listener",
+        "iframe",
+        "object",
+        "embed",
+        "applet",
+        "link",
+        "meta",
+        "base",
+    }
 )
+_STRIPPED_ATTRS: frozenset[str] = frozenset({"srcdoc", "formaction"})
 _GEOM_TAGS: frozenset[str] = frozenset(
     {"rect", "line", "circle", "ellipse", "polyline", "polygon", "path"}
 )
@@ -306,14 +339,48 @@ def _adapt_shape_fill_color(
     return "var(--text-muted)", None
 
 
+def _is_safe_svg_href(value: str, *, tag: str) -> bool:
+    """Allow only local fragment refs (``#id``) or safe raster data URIs on ``<image>``."""
+    stripped = value.strip()
+    if not stripped:
+        return False
+    normalized = re.sub(r"[\x00-\x20]+", "", stripped)
+    if normalized.startswith("#"):
+        return len(normalized) > 1
+    if tag == "image":
+        return _SAFE_IMAGE_DATA_URI_RE.match(normalized) is not None
+    return False
+
+
 def _rewrite_url_refs(value: str, id_map: Mapping[str, str]) -> str:
-    """Rewrite ``url(#old)`` references using ``id_map``."""
-    if "url(" not in value:
+    """Rewrite local ``url(#old)`` refs using ``id_map`` and strip non-fragment ``url(...)``."""
+    if "url(" not in value.lower():
         return value
-    return _URL_REF_RE.sub(
-        lambda m: f"url(#{id_map.get(m.group(1), m.group(1))})",
-        value,
-    )
+
+    def _replace_url(match: re.Match[str]) -> str:
+        target = (match.group(1) or match.group(2) or match.group(3) or "").strip()
+        if target.startswith("#") and len(target) > 1:
+            ref = target[1:]
+            return f"url(#{id_map.get(ref, ref)})"
+        return "none"
+
+    return _ANY_URL_RE.sub(_replace_url, value)
+
+
+def _sanitize_inline_style(raw: str, id_map: Mapping[str, str]) -> str:
+    """Sanitize a CSS declaration list against external ``url(...)`` and scriptable rules."""
+    cleaned = _CSS_COMMENT_RE.sub("", raw)
+    cleaned = _CSS_IMPORT_RE.sub("", cleaned)
+    cleaned = _rewrite_url_refs(cleaned, id_map)
+    if _CSS_DANGEROUS_VAL_RE.search(cleaned) or _CSS_DANGEROUS_PROP_SEARCH_RE.search(cleaned):
+        decls = _parse_inline_style(cleaned)
+        safe_decls = {
+            k: v
+            for k, v in decls.items()
+            if not _CSS_DANGEROUS_PROP_RE.match(k) and not _CSS_DANGEROUS_VAL_RE.search(v)
+        }
+        return _format_inline_style(safe_decls)
+    return cleaned
 
 
 def _scope_css_text(
@@ -323,12 +390,15 @@ def _scope_css_text(
     theme_adapt: bool,
 ) -> str:
     """Scope CSS rules inside a template ``<style>`` block and rewrite ``url(#...)`` refs."""
-    scoped = _rewrite_url_refs(css_text, id_map)
+    cleaned = _CSS_COMMENT_RE.sub("", css_text)
+    cleaned = _CSS_IMPORT_RE.sub("", cleaned)
+    scoped = _rewrite_url_refs(cleaned, id_map)
 
     def _replace_rule(match: re.Match[str]) -> str:
         sel_raw, body_raw = match.group(1), match.group(2)
+        body_sanitized = _sanitize_inline_style(body_raw, id_map)
         if sel_raw.strip().startswith("@"):
-            return match.group(0)
+            return f"{sel_raw}{{{body_sanitized}}}"
         new_sels: list[str] = []
         for sel in sel_raw.split(","):
             s = sel.strip()
@@ -342,9 +412,9 @@ def _scope_css_text(
                 new_sels.append(f".{scope_class} {s}")
         if not new_sels:
             return ""
-        body_str = body_raw
+        body_str = body_sanitized
         if theme_adapt:
-            decls = _parse_inline_style(body_raw)
+            decls = _parse_inline_style(body_sanitized)
             if "stroke" in decls:
                 decls["stroke"] = _adapt_stroke_color(decls["stroke"])
             if "fill" in decls:
@@ -400,7 +470,10 @@ def _sanitize_svg_tree(
         clean_tag = "g" if is_root else _local_name(src.tag)
         attrib: dict[str, str] = {}
         for attr_k, attr_v in src.attrib.items():
-            if is_root and _local_name(attr_k).lower() in (
+            attr_local = _local_name(attr_k).lower()
+            if attr_local.startswith("on") or attr_local in _STRIPPED_ATTRS:
+                continue
+            if is_root and attr_local in (
                 "width",
                 "height",
                 "viewbox",
@@ -411,29 +484,41 @@ def _sanitize_svg_tree(
                 continue
             if attr_k.startswith("{"):
                 uri, local = attr_k[1:].split("}", 1)
-                if "xlink" in uri and local == "href":
+                if "xlink" in uri and local.lower() == "href":
                     attrib["href"] = attr_v
                 elif "freecad" in uri.lower() and local == "editable":
                     attrib["data-freecad-editable"] = attr_v
                 continue
             if ":" in attr_k and not attr_k.startswith("data-"):
                 prefix, local = attr_k.split(":", 1)
-                if prefix.lower() == "xlink" and local == "href":
+                if prefix.lower() == "xlink" and local.lower() == "href":
                     attrib["href"] = attr_v
                 elif prefix.lower() == "freecad" and local == "editable":
                     attrib["data-freecad-editable"] = attr_v
+                continue
+            if attr_local == "href":
+                attrib["href"] = attr_v
                 continue
             attrib[attr_k] = attr_v
 
         if "id" in attrib and attrib["id"] in id_map:
             attrib["id"] = id_map[attrib["id"]]
-        if "href" in attrib and attrib["href"].startswith("#"):
-            ref = attrib["href"][1:]
-            if ref in id_map:
-                attrib["href"] = f"#{id_map[ref]}"
+        if "href" in attrib:
+            href_val = attrib["href"]
+            if not _is_safe_svg_href(href_val, tag=clean_tag.lower()):
+                del attrib["href"]
+            elif href_val.strip().startswith("#"):
+                ref = href_val.strip()[1:]
+                attrib["href"] = f"#{id_map.get(ref, ref)}"
 
         for k, v in list(attrib.items()):
-            if "url(" in v:
+            if k.lower() == "style":
+                cleaned_style = _sanitize_inline_style(v, id_map)
+                if cleaned_style:
+                    attrib[k] = cleaned_style
+                else:
+                    del attrib[k]
+            elif "url(" in v.lower():
                 attrib[k] = _rewrite_url_refs(v, id_map)
 
         node_is_tb = in_tb

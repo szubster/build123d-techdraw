@@ -1,6 +1,7 @@
 """Multi-page drawing booklets and PDF/SVG package generation."""
 
 import os
+import re
 from collections.abc import Iterable
 from typing import Self
 
@@ -50,11 +51,17 @@ class DrawingBooklet:
         """Export each sheet in the booklet as an individual SVG file with auto-pagination."""
         self._paginate()
         os.makedirs(output_dir, exist_ok=True)
+        out_root = os.path.realpath(output_dir)
         paths: list[str] = []
         for i, s in enumerate(self.sheets):
-            dwg_no = s.title_info.drawing_no.lower().replace("-", "_")
+            dwg_no = re.sub(r"[^a-z0-9_]+", "_", s.title_info.drawing_no.lower()).strip("_")
+            if not dwg_no:
+                dwg_no = f"sheet_{i + 1}"
             fname = f"{i + 1:02d}_{dwg_no}.svg"
             path = os.path.join(output_dir, fname)
+            resolved = os.path.realpath(path)
+            if os.path.commonpath([out_root, resolved]) != out_root:
+                raise ValueError(f"Refusing to write booklet SVG outside output_dir: {fname!r}")
             s.export_svg(path, theme=theme)
             paths.append(path)
         return paths
