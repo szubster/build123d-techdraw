@@ -2597,6 +2597,22 @@ def _split_keep_bottom(shape: Shape[Any], plane: bd.Plane) -> Shape[Any]:
     return half
 
 
+def _project_plane_visible_lines(shape: Shape[Any], plane: bd.Plane) -> bd.Compound | None:
+    """Project visible edges of ``shape`` orthographically in ``plane``'s local 2D frame."""
+    shape_local = plane.to_local_coords(shape)
+    if not isinstance(shape_local, Shape):
+        raise TypeError(f"Unexpected to_local_coords result {type(shape_local).__name__}")
+    dwg = Drawing(
+        shape_local,
+        look_at=(0.0, 0.0, 0.0),
+        look_from=(0.0, 0.0, 1.0),
+        look_up=(0.0, 1.0, 0.0),
+        with_hidden=False,
+    )
+    visible = dwg.visible_lines
+    return visible if len(visible.edges()) > 0 else None
+
+
 def _intersect_to_compound(shape: Shape[Any], tool: Shape[Any]) -> bd.Compound | None:
     """Intersect two shapes and wrap the result in a single Compound.
 
@@ -2642,15 +2658,13 @@ def project_section_to_view(
     """Project a 2D section slice through 3D shape with ISO/ANSI material hatching and background visible lines."""
     sec_2d = _section_local(shape, cutting_plane)
 
-    bg_shapes: list[Any] = []
+    bg_shapes: list[bd.Compound] = []
     if show_background:
         with contextlib.suppress(Exception):
-            look_from = cutting_plane.z_dir
-            look_up = cutting_plane.y_dir
             split_half = _split_keep_bottom(shape, cutting_plane)
-            dwg_bg = Drawing(split_half, look_from=look_from, look_up=look_up, with_hidden=False)
-            if len(dwg_bg.visible_lines.edges()) > 0:
-                bg_shapes.append(dwg_bg.visible_lines)
+            bg_lines = _project_plane_visible_lines(split_half, cutting_plane)
+            if bg_lines is not None:
+                bg_shapes.append(bg_lines)
 
     view = _assemble_section_view(
         shape=shape,
@@ -3065,7 +3079,7 @@ def project_offset_section_to_view(
     extent = max(float(bb.size.X), float(bb.size.Y), float(bb.size.Z), 10.0) * 2.0
 
     all_faces: list[bd.Face] = []
-    bg_shapes: list[Any] = []
+    bg_shapes: list[bd.Compound] = []
 
     for i in range(len(ud_pts) - 1):
         u1, d1 = ud_pts[i]
@@ -3092,14 +3106,9 @@ def project_offset_section_to_view(
                 slab_box = _make_plane_slab_box(base_plane, u_min, u_max, extent)
                 slab_bg = _intersect_to_compound(split_half, slab_box)
                 if slab_bg is not None:
-                    dwg_bg = Drawing(
-                        slab_bg,
-                        look_from=base_plane.z_dir,
-                        look_up=base_plane.y_dir,
-                        with_hidden=False,
-                    )
-                    if len(dwg_bg.visible_lines.edges()) > 0:
-                        bg_shapes.append(dwg_bg.visible_lines)
+                    bg_lines = _project_plane_visible_lines(slab_bg, base_plane)
+                    if bg_lines is not None:
+                        bg_shapes.append(bg_lines)
 
     if not show_jog_lines:
         all_faces = _unify_2d_faces(all_faces)
@@ -3170,7 +3179,7 @@ def project_aligned_section_to_view(
     extent = max(float(bb.size.X), float(bb.size.Y), float(bb.size.Z), 10.0) * 2.0
 
     all_faces: list[bd.Face] = []
-    bg_shapes: list[Any] = []
+    bg_shapes: list[bd.Compound] = []
 
     for leg_idx, (u_end, d_end) in enumerate(leg_targets):
         du = u_end - u_piv
@@ -3198,7 +3207,12 @@ def project_aligned_section_to_view(
 
         if show_background:
             with contextlib.suppress(Exception):
-                split_half = _split_keep_bottom(shape, leg_plane)
+                bg_split_plane = (
+                    bd.Plane(origin=pivot_3d, x_dir=-r_dir, z_dir=-leg_z)
+                    if place_negative
+                    else leg_plane
+                )
+                split_half = _split_keep_bottom(shape, bg_split_plane)
                 half_box = _make_plane_slab_box(leg_plane, 0.0, extent, extent)
                 leg_bg = _intersect_to_compound(split_half, half_box)
                 if leg_bg is not None:
@@ -3209,14 +3223,9 @@ def project_aligned_section_to_view(
                     )
                     axis = bd.Axis(pivot_3d, base_plane.y_dir)
                     rotated_bg = leg_bg.rotate(axis, math.degrees(angle_rad))
-                    dwg_bg = Drawing(
-                        rotated_bg,
-                        look_from=base_plane.z_dir,
-                        look_up=base_plane.y_dir,
-                        with_hidden=False,
-                    )
-                    if len(dwg_bg.visible_lines.edges()) > 0:
-                        bg_shapes.append(dwg_bg.visible_lines)
+                    bg_lines = _project_plane_visible_lines(rotated_bg, base_plane)
+                    if bg_lines is not None:
+                        bg_shapes.append(bg_lines)
 
     if not show_jog_lines:
         all_faces = _unify_2d_faces(all_faces)

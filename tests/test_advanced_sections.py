@@ -1,9 +1,11 @@
 """Tests for Stepped/Offset Section Views, Aligned/Revolved Section Views, and multi-segment SectionCuttingLine."""
 
+import io
 from pathlib import Path
 
 import build123d as bd
 import pytest
+import svgelements
 
 from build123d_techdraw import (
     AlignedSectionView,
@@ -209,6 +211,96 @@ def test_offset_and_aligned_sections_draw_background_edges() -> None:
 
     assert sheets[True].count("visible_bg") == 2
     assert "visible_bg" not in sheets[False]
+
+
+def _svg_layer_bbox(inner_svg: str, layer_id: str) -> tuple[float, float, float, float]:
+    """Return ``(min_x, min_y, max_x, max_y)`` of a layer ``<g id=...>`` in SVG coordinates."""
+    parsed = svgelements.SVG.parse(io.StringIO(f"<svg>{inner_svg}</svg>"))
+    for el in parsed.elements():
+        if isinstance(el, svgelements.Group) and el.values.get("id") == layer_id:
+            bbox = el.bbox()
+            assert bbox is not None
+            return (float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
+    raise AssertionError(f"Layer {layer_id!r} not found in view SVG")
+
+
+def test_section_view_background_aligns_with_off_origin_plane() -> None:
+    """Background HLR edges must share cutting_plane's local frame when bbox center != origin."""
+    base = bd.Pos(0.0, 0.0, 10.0) * bd.Box(40.0, 20.0, 20.0)
+    rear_step = bd.Pos(-10.0, 0.0, 35.0) * bd.Box(16.0, 12.0, 30.0)
+    assembly = bd.Compound([base, rear_step])
+
+    sheet = DrawingSheet(SheetSize.A4_LANDSCAPE)
+
+    # Assembly offset in Z cut by world Plane.YZ (origin at (0, 0, 0))
+    view_yz = sheet.add_section_view(
+        shape=assembly,
+        cutting_plane=bd.Plane.YZ,
+        center=(100.0, 100.0),
+        show_background=True,
+    )
+    assert _svg_layer_bbox(view_yz.inner_svg_content, "visible") == pytest.approx(
+        (-10.0, -20.0, 10.0, 0.0), abs=0.05
+    )
+    assert _svg_layer_bbox(view_yz.inner_svg_content, "visible_bg") == pytest.approx(
+        (-10.0, -50.0, 10.0, 0.0), abs=0.05
+    )
+
+    # Cutting plane with non-zero origin offset in all three axes
+    offset_plane = bd.Plane(origin=(5.0, 15.0, 30.0), x_dir=(0.0, 1.0, 0.0), z_dir=(1.0, 0.0, 0.0))
+    view_off = sheet.add_section_view(
+        shape=assembly,
+        cutting_plane=offset_plane,
+        center=(200.0, 100.0),
+        show_background=True,
+    )
+    assert _svg_layer_bbox(view_off.inner_svg_content, "visible") == pytest.approx(
+        (-25.0, 10.0, -5.0, 30.0), abs=0.05
+    )
+    assert _svg_layer_bbox(view_off.inner_svg_content, "visible_bg") == pytest.approx(
+        (-25.0, -20.0, -5.0, 30.0), abs=0.05
+    )
+
+
+def test_offset_and_aligned_section_backgrounds_align_with_cut_faces() -> None:
+    """Offset and aligned section backgrounds must stay in base_plane's local frame."""
+    sheet = DrawingSheet(SheetSize.A3_LANDSCAPE)
+
+    # Stepped/offset section on an off-origin block with a rear step behind the jogged plane
+    block = bd.Pos(0.0, 0.0, 20.0) * bd.Box(80.0, 40.0, 20.0)
+    rear_step = bd.Pos(20.0, 16.0, 35.0) * bd.Box(20.0, 8.0, 10.0)
+    offset_view = sheet.add_offset_section_view(
+        block + rear_step,
+        base_plane=bd.Plane.XZ,
+        points=[(-40.0, 0.0), (0.0, 0.0), (0.0, -10.0), (40.0, -10.0)],
+        center=(120.0, 150.0),
+        show_background=True,
+    )
+    assert _svg_layer_bbox(offset_view.inner_svg_content, "visible") == pytest.approx(
+        (-40.0, -30.0, 40.0, -10.0), abs=0.05
+    )
+    assert _svg_layer_bbox(offset_view.inner_svg_content, "visible_bg") == pytest.approx(
+        (-40.0, -40.0, 40.0, -10.0), abs=0.05
+    )
+
+    # Aligned section on an off-origin flange with a rear lug (Y > 0, kept behind Plane.XZ)
+    # and a taller front lug (Y < 0, in front of the cut) on the negative-X leg.
+    flange = bd.Pos(0.0, 0.0, 16.0) * bd.Cylinder(radius=35.0, height=12.0)
+    rear_lug = bd.Pos(-20.0, 15.0, 28.0) * bd.Box(10.0, 10.0, 12.0)
+    front_lug = bd.Pos(-20.0, -15.0, 36.0) * bd.Box(10.0, 10.0, 28.0)
+    aligned_view = sheet.add_aligned_section_view(
+        flange + rear_lug + front_lug,
+        base_plane=bd.Plane.XZ,
+        points=[(-35.0, 0.0), (0.0, 0.0), (17.5, -30.31)],
+        center=(290.0, 150.0),
+        show_background=True,
+    )
+    assert _svg_layer_bbox(aligned_view.inner_svg_content, "visible") == pytest.approx(
+        (-35.0, -22.0, 35.0, -10.0), abs=0.05
+    )
+    assert _svg_layer_bbox(aligned_view.inner_svg_content, "visible_bg") == pytest.approx(
+        (-35.0, -34.0, 35.0, -10.0), abs=0.05
+    )
 
 
 def test_make_plane_slab_box_and_align_to_docstring() -> None:
