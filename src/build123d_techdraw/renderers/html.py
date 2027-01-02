@@ -317,7 +317,7 @@ def _strip_xml_declaration(svg_str: str) -> str:
 def _escape_json_for_html_script(payload: dict[str, Any]) -> str:
     """Serialize JSON safely for embedding inside a <script type="application/json"> tag."""
     raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
-    return raw.replace("</", "<\\/")
+    return raw.replace("<", "\\u003c").replace(">", "\\u003e")
 
 
 class HTMLRenderer:

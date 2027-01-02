@@ -398,8 +398,8 @@ def render_bom_table_svg(
         rows_svg.append(f"""
         {alt_bg}
         <line x1="0" y1="{ry + row_height:.2f}" x2="{width}" y2="{ry + row_height:.2f}" class="border-sub" stroke-width="0.2"/>
-        <text x="5" y="{text_y:.2f}" class="tb-field-val-sm" text-anchor="middle">{item.item_no}</text>
-        <text x="15" y="{text_y:.2f}" class="tb-field-val-sm" text-anchor="middle">{item.qty}</text>
+        <text x="5" y="{text_y:.2f}" class="tb-field-val-sm" text-anchor="middle">{html.escape(str(item.item_no))}</text>
+        <text x="15" y="{text_y:.2f}" class="tb-field-val-sm" text-anchor="middle">{html.escape(str(item.qty))}</text>
         <text x="22" y="{text_y:.2f}" class="tb-field-val-sm" font-weight="bold">{html.escape(item.part_no)}</text>
         <text x="67" y="{text_y:.2f}" class="tb-field-val-sm">{html.escape(item.description)}</text>
         <text x="137" y="{text_y:.2f}" class="tb-field-val-sm">{html.escape(item.material)}</text>

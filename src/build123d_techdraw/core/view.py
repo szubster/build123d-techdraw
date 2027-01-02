@@ -2463,7 +2463,7 @@ def _assemble_section_view(
         'stroke="rgb(128,128,128)"', 'stroke="var(--line-visible)"'
     )
 
-    h_mat = hatch.lower().strip()
+    h_mat = re.sub(r"[^a-z0-9_]", "_", hatch.lower().strip()).strip("_") or "steel"
     if hatch_pitch == 4.0 and hatch_angle == 45.0 and h_mat in ("steel", "ansi31"):
         hatch_id = "sectionHatch"
     else:
@@ -2923,7 +2923,7 @@ def project_half_section_to_view(
             )
 
     # 4. Assemble SVG layers cleanly: fill-only hatch + non-axis visible outlines
-    h_mat = hatch.lower().strip()
+    h_mat = re.sub(r"[^a-z0-9_]", "_", hatch.lower().strip()).strip("_") or "steel"
     if hatch_pitch == 4.0 and hatch_angle == 45.0 and h_mat in ("steel", "ansi31"):
         hatch_id = "sectionHatch"
     else:
