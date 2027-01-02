@@ -2332,6 +2332,8 @@ class OrdinateDimension(Annotation):
 
     def _attach_to_view(self, view: SheetView) -> None:
         self.view = view
+        self.anchor_stale = False
+        self.stale_reason = None
         if self.group is not None:
             self.datum_coord = self.group._datum_coord(view)
         if not self.resolved and self.target is None and self.group is not None:
@@ -2346,10 +2348,15 @@ class OrdinateDimension(Annotation):
                 self.anchor_stale = True
                 self.stale_reason = self.target.stale_reason
                 self.point = stale_point_to_sheet(self.target, view) or self.point
-            else:
-                self.anchor_stale = False
-                self.stale_reason = None
             self.resolved = True
+        if (
+            not self.anchor_stale
+            and self.group is not None
+            and isinstance(self.group.datum_target, Anchor)
+            and self.group.datum_target.is_stale
+        ):
+            self.anchor_stale = True
+            self.stale_reason = self.group.datum_target.stale_reason
 
         self._register(view)
 
@@ -2476,6 +2483,8 @@ class OrdinateDimensionGroup(Annotation):
                     ensure_anchor(self.datum_target, view.shape) or self.datum_target
                 )
             self.datum_point = resolve_point_to_sheet(self.datum_target, view)
+            if isinstance(self.datum_target, Anchor) and self.datum_target.is_stale:
+                self.datum_point = stale_point_to_sheet(self.datum_target, view) or self.datum_point
         else:
             self.datum_point = (view.min_x, view.min_y)
         return self.datum_point
@@ -2565,9 +2574,15 @@ class OrdinateDimensionSet(Annotation):
 
     def _attach_to_view(self, view: SheetView) -> None:
         self.view = view
+        self.anchor_stale = False
+        self.stale_reason = None
         if is_topological_entity(self.datum_origin):
             self.datum_origin = ensure_anchor(self.datum_origin, view.shape) or self.datum_origin
             self.datum_sheet = resolve_point_to_sheet(self.datum_origin, view)
+            if isinstance(self.datum_origin, Anchor) and self.datum_origin.is_stale:
+                self.anchor_stale = True
+                self.stale_reason = self.datum_origin.stale_reason
+                self.datum_sheet = stale_point_to_sheet(self.datum_origin, view) or self.datum_sheet
         elif isinstance(self.datum_origin, (tuple, list)):
             if len(self.datum_origin) == 3:
                 self.datum_sheet = view.to_sheet_3d(*self.datum_origin)
